@@ -11,6 +11,7 @@
  * `onnodedragstop`; that handler queues the snapped ones again after them.
  *
  * Assumes the default node origin [0, 0] (a node's position is its top-left).
+ * The guides component reads the zoom the same way, through a derived store.
  */
 import {
   useSvelteFlowStore,
@@ -47,7 +48,10 @@ const ZERO: Vec = { x: 0, y: 0 };
  * `useSvelteFlow`.
  */
 export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptions<NodeType> = {}): NodeSnap<NodeType> => {
-  const store = useSvelteFlowStore<NodeType>();
+  // Under a <SvelteFlowProvider> the context first holds a placeholder store,
+  // replaced when <SvelteFlow> mounts; a plain call here would keep the empty
+  // placeholder. Deriving it re-reads the current one, as useSvelteFlow does.
+  const store = $derived(useSvelteFlowStore<NodeType>());
   const snapper = createSnapper(options);
   const snapTo = options.snapTo ?? (() => true);
   const suspend = options.suspend ?? ((event: DragEvent) => event.altKey);

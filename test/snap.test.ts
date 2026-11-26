@@ -87,6 +87,15 @@ describe("guides", () => {
     expect(left?.points.every((p) => p.x === 200)).toBe(true);
   });
 
+  it("spans the whole of the boxes it aligns, not only their nearest corners", () => {
+    // Side by side, tops aligned: the guide runs from the left box's left
+    // edge to the right box's right edge.
+    const { guides } = snapBoxes(box(1032, 232, 560, 440), [box(440, 230, 560, 440, "a")], { zoom: 1 });
+    const top = guides.find((g) => g.axis === "y" && g.at === 230);
+    expect(top?.points[0]?.x).toBe(440);
+    expect(top?.points.at(-1)?.x).toBe(1592);
+  });
+
   it("drops a centre guide that edge guides on both sides explain", () => {
     // Same width, aligned left: left, centre and right all line up.
     const { guides } = snapBoxes(box(203, 300, 100, 50), [box(200, 0, 100, 50)]);

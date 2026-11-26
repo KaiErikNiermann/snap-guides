@@ -114,7 +114,13 @@ const buildGuides = (moving: readonly SnapPoint[], references: readonly SnapPoin
   const guides: Guide[] = [];
   for (const axis of AXES) {
     const groups = new Map<string, { at: number; role: Role; points: Vec[]; ids: Set<string> }>();
-    const aligned = nearestCluster(collect(moving, references, axis, 0), clusterBreak);
+    // The nearest cluster decides which reference boxes take part; every
+    // aligned point of those boxes then goes on the guide, so it spans them
+    // whole rather than stopping at the nearest corners.
+    const exact = collect(moving, references, axis, 0);
+    const near = nearestCluster(exact, clusterBreak);
+    const boxes = new Set(near.map((c) => c.to.id).filter((id) => id !== undefined));
+    const aligned = exact.filter((c) => near.includes(c) || (c.to.id !== undefined && boxes.has(c.to.id)));
     for (const c of aligned) {
       const at = roundCoordinate(c.to[axis]);
       const key = `${String(at)}:${c.to.role}`;

@@ -15,7 +15,8 @@
     guides: readonly Guide[];
   }
   const { guides }: Props = $props();
-  const store = useSvelteFlowStore();
+  // Derived, so it follows the store a <SvelteFlowProvider> swaps in (see node-snap.svelte.ts).
+  const store = $derived(useSvelteFlowStore());
 
   /** Half the cross size and the dash pattern, in screen px. */
   const CROSS = 3;
