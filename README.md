@@ -1,0 +1,63 @@
+# snap-guides
+
+Alignment snapping with guide lines for node editors and canvases, as in Excalidraw, Figma or PowerPoint: drag a box near another and its edges or centre lock onto the other's, with a line showing what it lined up with.
+
+The core works on plain boxes and has no framework or DOM dependency. An adapter for [Svelte Flow](https://svelteflow.dev) (xyflow) feeds it the dragged nodes and draws the guides on the canvas.
+
+## What it does
+
+- Snaps the moving box's left, centre and right to other boxes' lefts, centres and rights, and the same for top, middle and bottom, within 8 screen pixels at any zoom.
+- Edges snap only to edges and centres only to centres.
+- When several boxes are in reach, it prefers the nearest group of them over a far box that is a hair closer on one axis.
+- A snap holds until the pointer is 1.5 times the threshold away, and a new target takes over only when it is clearly nearer, so the box does not flicker between targets.
+- Guides run across every box that shares the coordinate, with a cross on each aligned point; a centre guide that edge guides on both sides already explain is left out.
+
+Not yet: equal-spacing ("gap") snapping, snapping while resizing, rotated boxes.
+
+## Core
+
+```ts
+import { createSnapper } from "@appulsauce/snap-guides";
+
+const snapper = createSnapper(); // one per gesture; it remembers the held snap
+
+// on every pointer move, with the unsnapped position:
+const { offset, guides } = snapper.snap(movingBox, otherBoxes, zoom);
+moveTo(movingBox.x + offset.x, movingBox.y + offset.y);
+draw(guides);
+
+// when the gesture ends:
+snapper.reset();
+```
+
+A box is `{ x, y, width, height, id? }` with `x`/`y` its top-left corner, in your world units. `zoom` is screen pixels per world unit. Pass an array as the first argument to move several boxes as one. `snapBoxes(moving, others, options)` is a one-off snap with no memory between calls.
+
+A guide is `{ axis, at, role, points, ids }`: for `axis: "x"` the vertical line `x = at`, for `"y"` the horizontal line `y = at`; `points` are sorted along it, so the first and last are its ends; `ids` are the reference boxes it passes through.
+
+Options (distances in screen pixels): `threshold` (8), `centers` (true), `clusterBreak` (200), `release` (1.5, a multiple of the threshold), `switchAdvantage` (2).
+
+## Svelte Flow
+
+```svelte
+<script lang="ts">
+  import { SvelteFlow } from "@xyflow/svelte";
+  import { SnapGuides, useNodeSnap } from "@appulsauce/snap-guides/xyflow-svelte";
+
+  // In a component inside <SvelteFlow> or a <SvelteFlowProvider>.
+  const snap = useNodeSnap();
+</script>
+
+<SvelteFlow bind:nodes bind:edges onnodedrag={snap.onnodedrag} onnodedragstop={snap.onnodedragstop}>
+  <SnapGuides guides={snap.guides} />
+</SvelteFlow>
+```
+
+Holding Alt during a drag turns snapping off (`suspend` changes the key). `snapTo: (node) => boolean` limits which nodes are targets. Set `--snap-guide-color` on an ancestor to colour the guides. The adapter assumes the default node origin `[0, 0]`.
+
+## Credits
+
+The algorithm follows Excalidraw's `packages/excalidraw/snapping.ts`. Edge-and-centre roles, the nearest-cluster preference, hysteresis and dropping explained centre guides follow the tikz-editor's redesign of its port (`design/snapping-redesign.md` in [DominikPeters/tikz-editor](https://github.com/DominikPeters/tikz-editor)), which in turn takes the cluster rule from Excalidraw PR #11316. Both are MIT; see `LICENSE`.
+
+## Development
+
+`just check` runs lint, type-check, tests and the package build; the pre-push hook runs it too. `just --list` shows the rest.
