@@ -20,10 +20,7 @@ export interface Box {
 /** `x` snaps horizontal positions (guides are vertical lines), `y` vertical ones. */
 export type Axis = "x" | "y";
 
-/**
- * What a snap point is on its box. Edges only snap to edges and centres only to
- * centres: a corner lining up with a centre reads as arbitrary.
- */
+/** What a snap point is on its box: a corner (edge) or its centre. */
 export type Role = "edge" | "center";
 
 export interface SnapPoint extends Vec {
@@ -35,7 +32,8 @@ export interface SnapPoint extends Vec {
  * One alignment to draw: a line across every point that shares a coordinate.
  * For `axis: "x"` it is the vertical line `x = at`, for `axis: "y"` the
  * horizontal line `y = at`; `points` are sorted along it, so the first and last
- * are its ends.
+ * are its ends. `role` is `"center"` only when centres meet centres; any
+ * alignment involving an edge is `"edge"`.
  */
 export interface Guide {
   readonly axis: Axis;
@@ -59,6 +57,13 @@ export interface SnapOptions {
   readonly threshold?: number;
   /** Snap and draw centres as well as edges. Default true. */
   readonly centers?: boolean;
+  /**
+   * Which snap points may line up. `"any"` (default, as in Excalidraw) lets a
+   * centre meet an edge, such as one box's middle on another's top. `"same"`
+   * matches edges only with edges and centres only with centres, as the
+   * tikz-editor's redesign does to keep every guide obvious.
+   */
+  readonly roles?: "any" | "same";
   /**
    * Among targets within reach, keep only the nearest cluster: candidates are
    * taken in order of distance and the list is cut where the distance jumps by

@@ -7,9 +7,10 @@
  * threshold decide the offset; a second pass over the snapped points at zero
  * distance gives the lines to draw. On top of it, from the tikz-editor's
  * redesign of that port (github.com/DominikPeters/tikz-editor,
- * design/snapping-redesign.md, MIT): roles (edges match edges, centres match
- * centres), the nearest-cluster filter, hysteresis for a held snap, and
- * dropping a centre guide that edge guides on both sides already explain.
+ * design/snapping-redesign.md, MIT): optional like-with-like roles (`roles:
+ * "same"`; the default is Excalidraw's any-to-any), the nearest-cluster
+ * filter, hysteresis for a held snap, and dropping a centre guide that edge
+ * guides on both sides already explain.
  */
 import type { Axis, Box, Guide, Role, SnapOptions, SnapPoint, SnapResult, Vec } from "./types.js";
 
@@ -19,6 +20,7 @@ export const EPSILON = 1e-6;
 const DEFAULTS = {
   threshold: 8,
   centers: true,
+  roles: "any",
   clusterBreak: 200,
   release: 1.5,
   switchAdvantage: 2,
@@ -68,11 +70,17 @@ interface Candidate {
   readonly distance: number;
 }
 
-/** Pairs of like-role points whose offset on `axis` is within `reach`. */
-const collect = (moving: readonly SnapPoint[], references: readonly SnapPoint[], axis: Axis, reach: number): Candidate[] =>
+/** Pairs of points (like-role only with `sameRole`) whose offset on `axis` is within `reach`. */
+const collect = (
+  moving: readonly SnapPoint[],
+  references: readonly SnapPoint[],
+  axis: Axis,
+  reach: number,
+  sameRole: boolean,
+): Candidate[] =>
   moving.flatMap((from, index) =>
     references
-      .filter((to) => to.role === from.role && Math.abs(to[axis] - from[axis]) <= reach + EPSILON)
+      .filter((to) => (!sameRole || to.role === from.role) && Math.abs(to[axis] - from[axis]) <= reach + EPSILON)
       .map((to) => ({
         index,
         from,
@@ -110,21 +118,27 @@ const alongGuide = (axis: Axis, points: readonly Vec[]): Vec[] => {
 };
 
 /** Guides through every exact alignment of the (already snapped) moving points. */
-const buildGuides = (moving: readonly SnapPoint[], references: readonly SnapPoint[], clusterBreak: number): Guide[] => {
+const buildGuides = (
+  moving: readonly SnapPoint[],
+  references: readonly SnapPoint[],
+  clusterBreak: number,
+  sameRole: boolean,
+): Guide[] => {
   const guides: Guide[] = [];
   for (const axis of AXES) {
     const groups = new Map<string, { at: number; role: Role; points: Vec[]; ids: Set<string> }>();
     // The nearest cluster decides which reference boxes take part; every
     // aligned point of those boxes then goes on the guide, so it spans them
     // whole rather than stopping at the nearest corners.
-    const exact = collect(moving, references, axis, 0);
+    const exact = collect(moving, references, axis, 0, sameRole);
     const near = nearestCluster(exact, clusterBreak);
     const boxes = new Set(near.map((c) => c.to.id).filter((id) => id !== undefined));
     const aligned = exact.filter((c) => near.includes(c) || (c.to.id !== undefined && boxes.has(c.to.id)));
     for (const c of aligned) {
       const at = roundCoordinate(c.to[axis]);
-      const key = `${String(at)}:${c.to.role}`;
-      const group = groups.get(key) ?? { at, role: c.to.role, points: [], ids: new Set<string>() };
+      const role: Role = c.from.role === "center" && c.to.role === "center" ? "center" : "edge";
+      const key = `${String(at)}:${role}`;
+      const group = groups.get(key) ?? { at, role, points: [], ids: new Set<string>() };
       groups.set(key, group);
       // The moving point sits on the line up to float noise; put it exactly on.
       group.points.push(axis === "x" ? { x: at, y: c.from.y } : { x: c.from.x, y: at }, { x: c.to.x, y: c.to.y });
@@ -170,12 +184,13 @@ export interface Snapper {
 /** A snapper for one gesture at a time, with hysteresis between calls. */
 export const createSnapper = (options: SnapOptions = {}): Snapper => {
   const opts = { ...DEFAULTS, ...options };
+  const sameRole = opts.roles === "same";
   const none = { x: undefined, y: undefined } as const;
   let held: Record<Axis, Held | undefined> = none;
 
   const offsetOn = (axis: Axis, points: readonly SnapPoint[], references: readonly SnapPoint[], scale: number): number | null => {
     const reach = opts.threshold / scale;
-    const best = smallest(nearestCluster(collect(points, references, axis, reach), opts.clusterBreak / scale))[0];
+    const best = smallest(nearestCluster(collect(points, references, axis, reach, sameRole), opts.clusterBreak / scale))[0];
     const fresh = best ? { offset: best.offset, held: { index: best.index, at: best.to[axis], role: best.to.role } } : null;
 
     // Keep the held target while it is within the release distance and still
@@ -207,7 +222,7 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
         y: offsetOn("y", points, targets, zoom) ?? 0,
       };
       const snapped = boxPoints(translate(box, offset), opts.centers);
-      return { offset, guides: buildGuides(snapped, targets, opts.clusterBreak / zoom) };
+      return { offset, guides: buildGuides(snapped, targets, opts.clusterBreak / zoom, sameRole) };
     },
     reset: () => {
       held = none;

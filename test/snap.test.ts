@@ -40,15 +40,23 @@ describe("snapBoxes", () => {
     expect(guides).toContainEqual(expect.objectContaining({ axis: "x", at: 250, role: "center", ids: ["a"] }));
   });
 
-  it("never matches an edge to a centre", () => {
-    // The moving box's left edge (247) is 3 from the reference's centre (250),
-    // but no edge or centre is within reach of its own kind.
-    const { offset } = snapBoxes(box(247, 300, 30, 30), [box(200, 0, 100, 50)]);
-    expect(offset.x).toBe(0);
+  it("matches a centre to an edge by default, as Excalidraw does", () => {
+    // A box's middle (y 25) lines up with another's top (y 28), 3 away.
+    const { offset, guides } = snapBoxes(box(200, 0, 100, 50, "a"), [box(400, 28, 100, 200, "b")]);
+    expect(offset.y).toBe(3);
+    expect(guides).toContainEqual(expect.objectContaining({ axis: "y", at: 28, role: "edge", ids: ["b"] }));
+  });
+
+  it('matches only like with like with roles: "same"', () => {
+    const same = { roles: "same" } as const;
+    expect(snapBoxes(box(200, 0, 100, 50), [box(400, 28, 100, 200)], same).offset.y).toBe(0);
+    // The moving box's left edge (247) is 3 from the reference's centre (250).
+    expect(snapBoxes(box(247, 300, 30, 30), [box(200, 0, 100, 50)], same).offset.x).toBe(0);
   });
 
   it("ignores centres with centers: false", () => {
     const { offset } = snapBoxes(box(222, 300, 60, 40), [box(200, 0, 100, 50)], { centers: false });
+    // (Its left edge 222 and right edge 282 are not within reach of 200 or 300.)
     expect(offset.x).toBe(0);
   });
 

@@ -7,7 +7,7 @@ The core works on plain boxes and has no framework or DOM dependency. An adapter
 ## What it does
 
 - Snaps the moving box's left, centre and right to other boxes' lefts, centres and rights, and the same for top, middle and bottom, within 8 screen pixels at any zoom.
-- Edges snap only to edges and centres only to centres.
+- Any of these may meet any other, as in Excalidraw: one box's middle can line up with another's top. `roles: "same"` restricts it to edges with edges and centres with centres.
 - When several boxes are in reach, it prefers the nearest group of them over a far box that is a hair closer on one axis.
 - A snap holds until the pointer is 1.5 times the threshold away, and a new target takes over only when it is clearly nearer, so the box does not flicker between targets.
 - Guides run across every box that shares the coordinate, with a cross on each aligned point; a centre guide that edge guides on both sides already explain is left out.
@@ -34,7 +34,7 @@ A box is `{ x, y, width, height, id? }` with `x`/`y` its top-left corner, in you
 
 A guide is `{ axis, at, role, points, ids }`: for `axis: "x"` the vertical line `x = at`, for `"y"` the horizontal line `y = at`; `points` are sorted along it, so the first and last are its ends; `ids` are the reference boxes it passes through.
 
-Options (distances in screen pixels): `threshold` (8), `centers` (true), `clusterBreak` (200), `release` (1.5, a multiple of the threshold), `switchAdvantage` (2).
+Options (distances in screen pixels): `threshold` (8), `centers` (true), `roles` (`"any"`), `clusterBreak` (200), `release` (1.5, a multiple of the threshold), `switchAdvantage` (2).
 
 ## Svelte Flow
 
@@ -56,7 +56,7 @@ Holding Alt during a drag turns snapping off (`suspend` changes the key). `snapT
 
 ## Credits
 
-The algorithm follows Excalidraw's `packages/excalidraw/snapping.ts`. Edge-and-centre roles, the nearest-cluster preference, hysteresis and dropping explained centre guides follow the tikz-editor's redesign of its port (`design/snapping-redesign.md` in [DominikPeters/tikz-editor](https://github.com/DominikPeters/tikz-editor)), which in turn takes the cluster rule from Excalidraw PR #11316. Both are MIT; see `LICENSE`.
+The algorithm follows Excalidraw's `packages/excalidraw/snapping.ts`. The optional like-with-like roles, the nearest-cluster preference, hysteresis and dropping explained centre guides follow the tikz-editor's redesign of its port (`design/snapping-redesign.md` in [DominikPeters/tikz-editor](https://github.com/DominikPeters/tikz-editor)), which in turn takes the cluster rule from Excalidraw PR #11316. Both are MIT; see `LICENSE`.
 
 ## Development
 
