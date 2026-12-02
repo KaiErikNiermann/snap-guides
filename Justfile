@@ -37,6 +37,18 @@ test *args:
 test-watch:
     pnpm test:watch
 
+# Project semgrep rules (.semgrep/) over the code; uses the docs' lint venv (just install)
+semgrep:
+    cd docs/.lint && EIO_BACKEND=posix poetry run semgrep --metrics=off --config ../../.semgrep --error --quiet ../../src ../../examples ../../fuzz ../../test ../../docs/src
+
+# The project semgrep rules against their planted cases
+semgrep-test:
+    cd docs/.lint && EIO_BACKEND=posix poetry run semgrep --metrics=off --test --config ../../.semgrep/snap-guides.yml ../../.semgrep/snap-guides.ts
+
+# Copy-paste check with jscpd (.jscpd.json: fails past 2% duplicated)
+dup:
+    pnpm exec jscpd
+
 # --- Backlog board ---
 #
 # Tasks live in backlog/ (gitignored: local planning, not shared). The board is a fork of Backlog.md
@@ -106,5 +118,5 @@ fuzz-dom limit="5m" query="sizing=border&border=1&frac=1":
 
 # --- Combined ---
 
-# Everything the pre-push hook runs: lint, types, tests, build, docs
-check: lint typecheck test build docs-check
+# Everything the pre-push hook and CI run: lint, rules, duplication, types, tests, build, docs
+check: lint semgrep semgrep-test dup typecheck test build docs-check

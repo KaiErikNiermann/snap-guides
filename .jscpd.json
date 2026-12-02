@@ -1,0 +1,10 @@
+{
+  "path": ["src", "examples", "fuzz", "test", "docs/src"],
+  "format": ["typescript", "javascript", "svelte"],
+  "ignore": ["**/node_modules/**", "**/dist/**", "**/.svelte-kit/**", "docs/src/lib/api/**"],
+  "minTokens": 60,
+  "threshold": 2,
+  "reporters": ["console"],
+  "gitignore": true,
+  "absolute": false
+}

@@ -7,7 +7,8 @@ import security from "eslint-plugin-security";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["dist/", "node_modules/", "coverage/", ".scratch/", ".svelte-kit/", ".claude/", ".remember/", "docs/"] },
+  { ignores: ["dist/", "node_modules/", "coverage/", ".scratch/",
+      ".semgrep/", ".svelte-kit/", ".claude/", ".remember/", "docs/"] },
   eslint.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...svelte.configs.recommended,

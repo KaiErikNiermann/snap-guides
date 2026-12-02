@@ -1,0 +1,36 @@
+rules:
+  # Guide drawing was written three times (the Svelte Flow overlay, the plain
+  # DOM example, the Konva example) before the helpers in src/core/draw.ts;
+  # copies drift in dash, cross size and zoom handling. rcp-origin: a6a8976,
+  # and a Konva copy of the dash rule caught in review on 2026-12-02.
+  - id: snap-guides-hand-written-guide-dash
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Use guideDash (SVG) or guideDashArray (canvas, Konva) from the core: a
+      hand-written centre-guide dash drifts from the other renderers (3 copies
+      were merged into src/core/draw.ts).
+    paths:
+      exclude: ["src/core/draw.ts"]
+    pattern-either:
+      - pattern: '$G.role === "center" ? $A : $B'
+      - pattern: '$G.role !== "center" ? $A : $B'
+      - pattern: GUIDE_MARKS.dash.map(...)
+  - id: snap-guides-hand-written-cross
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Use crossPath from the core for the cross on an aligned point (3 copies
+      were merged into src/core/draw.ts).
+    paths:
+      exclude: ["src/core/draw.ts"]
+    pattern-regex: '`M\$\{[^`]*\}L\$\{[^`]*\}M\$\{'
+  - id: snap-guides-hand-written-guide-ends
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Use guideEnds from the core for a guide's line: its first and last points,
+      or null for a guide with none (3 copies were merged into src/core/draw.ts).
+    paths:
+      exclude: ["src/core/draw.ts"]
+    pattern: $G.points.at(-1)
