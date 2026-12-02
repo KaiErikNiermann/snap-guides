@@ -137,12 +137,14 @@ export default defineConfig({
         fallback: '404.html',
         strict: true,
       }),
+      // The framework-free examples live beside the library, outside docs/.
+      alias: {$examples: path.join(root, '..', 'examples')},
       paths: {base: BASE},
       prerender: {handleHttpError: 'fail', handleMissingId: 'fail'},
     }),
   ],
   server: {
     port: 5175,
-    fs: {allow: [root, ...linked]},
+    fs: {allow: [root, path.join(root, '..', 'examples'), ...linked]},
   },
 });

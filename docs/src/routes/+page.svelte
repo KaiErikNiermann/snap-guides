@@ -2,6 +2,7 @@
   import {resolve} from '$app/paths';
 
   import Demo from '#lib/components/Demo.svelte';
+  import PlainDomDemo from '#lib/demos/PlainDomDemo.svelte';
   import Icon from '#lib/components/Icon.svelte';
 </script>
 
@@ -30,4 +31,6 @@
   </div>
 </section>
 
-<Demo />
+<Demo>
+  <PlainDomDemo />
+</Demo>

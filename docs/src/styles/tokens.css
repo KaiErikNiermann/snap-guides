@@ -35,6 +35,9 @@
   --color-warn-soft: color-mix(in oklch, var(--color-warn) 12%, transparent);
   --color-danger: light-dark(oklch(55% 0.19 25deg), oklch(72% 0.16 25deg));
 
+  /* Snap guide lines in the live demos: a magenta apart from the accent. */
+  --color-guide: light-dark(oklch(56% 0.2 355deg), oklch(74% 0.16 355deg));
+
   /* Long-reading profile: 16px body, ratio ~1.25, six sizes. */
   --text-xs: 0.75rem;
   --text-xs--line-height: 1.4;
@@ -88,6 +91,9 @@
     --drawer-width: min(18rem, 100vw - 3rem);
     --shell-max: 84rem;
     --card-min: 16rem;
+
+    /* The live demos' canvas: room for five boxes to be dragged about. */
+    --demo-canvas-height: 22rem;
     --icon-button: 1.75rem;
     --icon-size: 0.875rem;
     --hairline: 1px solid var(--color-edge);
