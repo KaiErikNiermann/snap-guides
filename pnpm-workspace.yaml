@@ -1,2 +1,10 @@
 packages:
   - docs
+
+# Security floor for a dev-only transitive package (2026-12-02): cross-spawn
+# < 7.1.0 is GHSA-ghv9-86vm-4v8m (via eslint). Drop once eslint requires it.
+# minimatch 10.2.6 (GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249) stays: only
+# typedoc uses it, on globs from our own config, and typedoc 0.28.20 breaks on
+# minimatch 11 (it calls matchOne). See osv-scanner.toml.
+overrides:
+  cross-spawn@<7.1.0: ^7.1.2
