@@ -8,6 +8,7 @@ import {vitePreprocess} from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import {escapeSvelte, mdsvex, type MdsvexOptions} from 'mdsvex';
 import rehypeSlug from 'rehype-slug';
+import type {PreprocessorGroup} from 'svelte/compiler';
 import type {Root} from 'hast';
 import {visit} from 'unist-util-visit';
 import {defineConfig, type Plugin} from 'vite';
@@ -75,6 +76,20 @@ const mdsvexOptions: MdsvexOptions = {
   rehypePlugins: [rehypeSlug, rehypeBaseLinks, rehypeScrollTables],
 };
 
+/**
+ * mdsvex 0.12 puts a document's frontmatter in `<script context="module">`,
+ * which Svelte 5 deprecates and warns about for every page; mdsvex 1.x writes
+ * `<script module>` but is a rewrite (see .upstream-issues). This rewrites the
+ * one tag mdsvex adds, after it runs; drop it with the move to mdsvex 1.
+ */
+const moduleScript = (): PreprocessorGroup => ({
+  name: 'mdsvex-module-script',
+  markup: ({content, filename}) =>
+    filename?.endsWith('.md')
+      ? {code: content.replace('<script context="module">', '<script module>')}
+      : undefined,
+});
+
 const QUERY = '?highlight';
 const VIRTUAL = '\0highlight:';
 // Ends the id in .js: an id ending in .css is CSS to Vite, virtual or not.
@@ -125,7 +140,7 @@ export default defineConfig({
     tailwindcss(),
     sveltekit({
       extensions: ['.svelte', '.md'],
-      preprocess: [vitePreprocess(), mdsvex(mdsvexOptions)],
+      preprocess: [vitePreprocess(), mdsvex(mdsvexOptions), moduleScript()],
       // Runes for the site's own components; packages compile as they ship.
       dynamicCompileOptions: ({filename}) =>
         filename.startsWith(path.join(root, 'src') + path.sep)
@@ -137,8 +152,6 @@ export default defineConfig({
         fallback: '404.html',
         strict: true,
       }),
-      // The framework-free examples live beside the library, outside docs/.
-      alias: {$examples: path.join(root, '..', 'examples')},
       paths: {base: BASE},
       prerender: {handleHttpError: 'fail', handleMissingId: 'fail'},
     }),

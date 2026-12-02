@@ -4,7 +4,7 @@
   they fit at any width; the example itself owns dragging and guides.
 -->
 <script lang="ts">
-  import {mountPlainDom} from '$examples/plain-dom/plain-dom.ts';
+  import {mountPlainDom} from '../../../../examples/plain-dom/plain-dom.ts';
   import type {Attachment} from 'svelte/attachments';
 
   /** Box positions and sizes as fractions of the canvas width and height. */

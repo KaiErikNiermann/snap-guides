@@ -6,7 +6,7 @@ description: Live boxes dragged with pointer events and snapped by the core alon
 <script lang="ts">
   import Demo from '#lib/components/Demo.svelte';
   import PlainDomDemo from '#lib/demos/PlainDomDemo.svelte';
-  import code from '$examples/plain-dom/plain-dom.ts?highlight';
+  import code from '../../../../../examples/plain-dom/plain-dom.ts?highlight';
 </script>
 
 # Plain DOM example
