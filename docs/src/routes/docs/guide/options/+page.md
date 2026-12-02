@@ -14,7 +14,8 @@ description: Tuning the threshold, centres, roles, cluster, release and switch a
 | `roles`           | `'any'` | `'any'` lets a centre meet an edge; `'same'` matches edges only with edges and centres only with centres.         |
 | `clusterBreak`    | `200`   | Among targets in reach, keep the nearest group: cut where the distance to the next one jumps by more than this.   |
 | `release`         | `1.5`   | A held snap is let go only past this many thresholds.                                                             |
-| `switchAdvantage` | `2`     | A new target replaces a held one only when its offset is smaller by more than this.                                                |
+| `switchAdvantage` | `2`     | A new target replaces a held one only when its offset is smaller by more than this.                               |
+| `gaps`            | `true`  | Snap to equal spacing too: repeat the gap between the two nearest boxes on a side, or centre between two neighbours. |
 
 ## threshold
 
@@ -31,3 +32,7 @@ Without it, a box 900 pixels away that happens to be one pixel closer on x wins 
 ## release and switchAdvantage
 
 Together they stop a box flickering between targets. With `release: 1` a held snap is let go as soon as it is out of reach. It is still kept while it is in reach even if the nearest-cluster rule would now pick something else, and a new target still needs `switchAdvantage` to take over: set `switchAdvantage: 0` as well for snapping with no memory between moves, or use `snapBoxes`.
+
+## gaps
+
+With `gaps: true` a box also snaps so that it repeats the gap between the two boxes nearest to it on one side, or sits midway between its nearest box on each side. Only boxes beside the moving one count, those that overlap it across the axis, and only the nearest two on a side, so a box does not pick up the spacing of a pair far away or of a pair with another box between them. A gap snap uses the same `threshold`, `release` and `switchAdvantage` as alignment, and when the two move a box equally far, alignment wins. `false` turns it off, and `gaps` in the result is then always empty.

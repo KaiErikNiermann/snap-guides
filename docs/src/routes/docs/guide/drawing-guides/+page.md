@@ -5,7 +5,7 @@ description: Rendering the guides yourself, in any renderer.
 
 # Drawing guides
 
-`snap` returns guides as data; drawing them is up to the renderer. The core exports the geometry the Svelte Flow adapter and the plain DOM example both use, so every renderer draws the same marks: a line between a guide's outermost points, a small cross on each aligned point, and dashes on centre guides.
+`snap` returns guides as data; drawing them is up to the renderer. The core exports the geometry the Svelte Flow adapter and the plain DOM example both use, so every renderer draws the same marks: a line between a guide's outermost points, a small cross on each aligned point, and dashes on centre guides. Equal gaps come back separately, in `gaps`, and are drawn as a line across each gap with a short tick at either end.
 
 | export          | gives                                                                                      |
 | --------------- | ------------------------------------------------------------------------------------------ |
@@ -14,7 +14,9 @@ description: Rendering the guides yourself, in any renderer.
 | `guideDash(g, zoom)` | the `stroke-dasharray` for a centre guide at `zoom`, or `undefined` for an edge guide |
 | `guideDashArray(g, zoom)` | the same as lengths, for a canvas `setLineDash` or Konva's `dash` |
 | `guideKey(g)`   | a key unique within one frame's guides, for keyed lists                                    |
-| `GUIDE_MARKS`   | the sizes in screen pixels: `cross: 3` (half the cross), `dash: [4, 3]`                    |
+| `gapPath(gap, half)` | SVG path data for a gap guide: each gap as a line, with a tick reaching `half` either side of its ends |
+| `gapKey(gap)`   | a key unique within one frame's gaps, for keyed lists                                      |
+| `GUIDE_MARKS`   | the sizes in screen pixels: `cross: 3` (half the cross), `dash: [4, 3]`, `tick: 4` (half a gap's end tick) |
 
 ## In SVG
 
@@ -38,12 +40,12 @@ function marks(guides: readonly Guide[], zoom: number): string {
 }
 ```
 
-The [plain DOM example](/examples/plain-dom) builds the same elements with `createElementNS` rather than a string.
+Gaps are one path each: `<path d="${gapPath(gap, GUIDE_MARKS.tick / zoom)}"/>`. The [plain DOM example](/examples/plain-dom) builds the same elements with `createElementNS` rather than a string.
 
 ## On a canvas
 
-With the 2D context, draw in world coordinates under the canvas's transform: `new Path2D(crossPath(p, GUIDE_MARKS.cross / zoom))` for the crosses, and `ctx.setLineDash([...(guideDashArray(g, zoom) ?? [])])` before stroking a line, with `ctx.lineWidth = 1 / zoom`.
+With the 2D context, draw in world coordinates under the canvas's transform: `new Path2D(crossPath(p, GUIDE_MARKS.cross / zoom))` for the crosses, and `ctx.setLineDash([...(guideDashArray(g, zoom) ?? [])])` before stroking a line, with `ctx.lineWidth = 1 / zoom`. A gap guide is `new Path2D(gapPath(gap, GUIDE_MARKS.tick / zoom))`, stroked solid.
 
 ## Clear them
 
-Guides describe one moment of a drag. Clear them when the drag ends, when snapping is suspended (Alt held), and when anything else moves the box, such as a keyboard nudge, or they will show an alignment that is no longer there.
+Guides and gaps describe one moment of a drag. Clear them when the drag ends, when snapping is suspended (Alt held), and when anything else moves the box, such as a keyboard nudge, or they will show an alignment that is no longer there.

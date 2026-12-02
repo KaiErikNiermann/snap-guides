@@ -24,7 +24,7 @@ The adapter at `@appulsauce/snap-guides/xyflow-svelte` snaps nodes in a [Svelte 
   onnodedrag={snap.onnodedrag}
   onnodedragstop={snap.onnodedragstop}
 >
-  <SnapGuides guides={snap.guides} />
+  <SnapGuides guides={snap.guides} gaps={snap.gaps} />
 </SvelteFlow>
 ```
 
