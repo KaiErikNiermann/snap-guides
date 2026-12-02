@@ -1,4 +1,54 @@
 ---
 title: Concepts
-description: The ideas behind the library: boxes, the snapper, guides and zoom.
+description: Boxes, the snapper, guides and zoom.
 ---
+
+# Concepts
+
+## Boxes
+
+Everything the core knows is a box: `{x, y, width, height, id?}`, axis-aligned, `x` and `y` its top-left corner. A box is the rectangle that should line up. For a DOM element that is its border box: borders included, outlines and shadows not. With CSS `box-sizing: content-box` and a border, the element is drawn larger than its `width` says, and boxes with different borders then line up by their content while their visible edges stay apart; give such elements `box-sizing: border-box`, or measure them with `getBoundingClientRect()`.
+
+A negative width or height is allowed and spans from `x + width` to `x`, as a selection rectangle dragged up and left does.
+
+## Snap points
+
+Each box offers five points: its four corners and, unless `centers: false`, its centre. On the x axis that is its left edge, centre and right edge; on the y axis its top, middle and bottom. By default any of a moving box's points may meet any of a reference's, so one box's middle can line up with another's top, as in Excalidraw; `roles: 'same'` limits edges to edges and centres to centres.
+
+## The snapper
+
+`createSnapper(options)` returns a snapper for one gesture. Each axis is decided on its own:
+
+1. Every pair of points, one moving and one reference, that is within the threshold on that axis is a candidate.
+2. If a candidate is already exactly aligned, the axis stays where it is.
+3. Otherwise the candidates are taken in order of distance and cut where the distance jumps by more than `clusterBreak`, so a far box does not win over a near group by a fraction of a pixel; the smallest offset among the rest wins.
+4. A snap that is held keeps holding until the pointer moves past `release` times the threshold, or a new target is nearer by `switchAdvantage`.
+
+Several boxes that move together are passed as an array and snap as their union, the smallest box holding them all.
+
+## Guides
+
+After snapping, every reference point that lies exactly on a snapped moving point's coordinate is gathered into guides: one per line, holding every aligned point of the boxes in the nearest group, so a guide spans the boxes it joins rather than stopping at the closest corners. `ids` lists the reference boxes on the guide. A centre guide is left out when edge guides on both sides already pass through the same boxes, as they do for two aligned boxes of equal size.
+
+## Zoom
+
+Every distance in the options is in screen pixels, and `snap` takes the zoom as screen pixels per world unit. At zoom 2 the threshold of 8 is 4 world units; at zoom 0.5 it is 16. Coordinates count as equal when they are within a millionth of a screen pixel.
+
+## What the core guarantees
+
+These hold for any finite boxes and a zoom that is a positive finite number, and are checked by property-based tests over generated scenes:
+
+- Snapping is idempotent: snapping a box that was just snapped moves it no further.
+- The result does not depend on the order of the references. Exact ties are broken by offset, then distance, then the reference point's coordinates.
+- A fresh snap moves each axis by at most `threshold / zoom`; a held one by at most `max(1, release) × threshold / zoom`.
+- Every snapped axis has a guide, every guide passes through a snapped moving point and a reference point, and there is at most one guide per line.
+- A reference that shares an `id` with a moving box is ignored.
+- References whose coordinates or sizes are not finite are ignored. A moving box that is not finite, a zoom that is not a positive finite number, or an empty list of moving boxes throws a `RangeError`.
+
+Limits:
+
+- Coordinates are compared to a millionth of a screen pixel, which holds while they stay within about a billion screen pixels of the origin. Beyond that, float spacing is coarser than the tolerance, and a snap can arrive without its guide.
+- Mirroring a scene does not always mirror an exact tie, since ties are broken by coordinate.
+- A held snap is kept while any reference point of its role stays on its line, not only the one it first snapped to.
+
+[How it works](/docs/guide/how-it-works) goes through the algorithm in more detail.
