@@ -91,6 +91,11 @@ export const NAV: readonly NavSection[] = [
         path: '/examples/plain-dom',
         summary: 'Snapping boxes with pointer events, no framework',
       },
+      {
+        title: 'Konva example',
+        path: '/examples/konva',
+        summary: 'Snapping Konva shapes on a stage that pans and zooms',
+      },
     ],
   },
   {
