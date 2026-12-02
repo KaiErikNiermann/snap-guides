@@ -112,7 +112,8 @@ export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions =
     el.style.blockSize = `${String(box.height)}px`;
     elements.set(box.id, el);
     container.append(el);
-    place(box.id, box);
+    // Inside from the start, when the container has a size to be inside of.
+    place(box.id, container.clientWidth > 0 ? inside(box, box) : box);
   }
   container.append(overlay);
 
