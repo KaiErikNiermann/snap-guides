@@ -28,6 +28,12 @@ export const crossPath = (p: Vec, half: number): string => {
   return `M${x0} ${y0}L${x1} ${y1}M${x0} ${y1}L${x1} ${y0}`;
 };
 
-/** The dash pattern for a guide at `zoom`, in world units, or undefined for a solid edge guide. */
-export const guideDash = (guide: Guide, zoom: number): string | undefined =>
-  guide.role === "center" ? GUIDE_MARKS.dash.map((d) => d / zoom).join(" ") : undefined;
+/**
+ * The dash pattern for a guide at `zoom` as lengths in world units, for a
+ * canvas `setLineDash` or Konva's `dash`; undefined for a solid edge guide.
+ */
+export const guideDashArray = (guide: Guide, zoom: number): readonly number[] | undefined =>
+  guide.role === "center" ? GUIDE_MARKS.dash.map((d) => d / zoom) : undefined;
+
+/** The dash pattern for a guide at `zoom`, as an SVG `stroke-dasharray`, or undefined for a solid edge guide. */
+export const guideDash = (guide: Guide, zoom: number): string | undefined => guideDashArray(guide, zoom)?.join(" ");

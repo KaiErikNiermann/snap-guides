@@ -12,6 +12,7 @@ description: Rendering the guides yourself, in any renderer.
 | `guideEnds(g)`  | the line's two ends, its first and last points, or `null` for a guide with no points       |
 | `crossPath(p, half)` | SVG path data for a cross on `p` whose arms reach `half` along each axis              |
 | `guideDash(g, zoom)` | the `stroke-dasharray` for a centre guide at `zoom`, or `undefined` for an edge guide |
+| `guideDashArray(g, zoom)` | the same as lengths, for a canvas `setLineDash` or Konva's `dash` |
 | `guideKey(g)`   | a key unique within one frame's guides, for keyed lists                                    |
 | `GUIDE_MARKS`   | the sizes in screen pixels: `cross: 3` (half the cross), `dash: [4, 3]`                    |
 
@@ -41,7 +42,7 @@ The [plain DOM example](/examples/plain-dom) builds the same elements with `crea
 
 ## On a canvas
 
-With the 2D context, draw in world coordinates under the canvas's transform: `new Path2D(crossPath(p, GUIDE_MARKS.cross / zoom))` for the crosses, and `ctx.setLineDash(g.role === 'center' ? GUIDE_MARKS.dash.map((d) => d / zoom) : [])` before stroking a line, with `ctx.lineWidth = 1 / zoom`.
+With the 2D context, draw in world coordinates under the canvas's transform: `new Path2D(crossPath(p, GUIDE_MARKS.cross / zoom))` for the crosses, and `ctx.setLineDash([...(guideDashArray(g, zoom) ?? [])])` before stroking a line, with `ctx.lineWidth = 1 / zoom`.
 
 ## Clear them
 

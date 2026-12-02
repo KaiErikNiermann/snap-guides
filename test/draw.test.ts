@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crossPath, guideDash, guideEnds, guideKey, type Guide } from "../src/core/index.js";
+import { crossPath, guideDash, guideDashArray, guideEnds, guideKey, type Guide } from "../src/core/index.js";
 
 const guide = (role: Guide["role"], points: Guide["points"]): Guide => ({ axis: "x", at: 10, role, points, ids: [] });
 
@@ -24,6 +24,8 @@ describe("guide drawing geometry", () => {
   it("dashes centre guides in world units and leaves edge guides solid", () => {
     expect(guideDash(guide("center", []), 2)).toBe("2 1.5");
     expect(guideDash(guide("edge", []), 2)).toBeUndefined();
+    expect(guideDashArray(guide("center", []), 2)).toEqual([2, 1.5]);
+    expect(guideDashArray(guide("edge", []), 2)).toBeUndefined();
   });
 
   it("keys guides by axis, coordinate and role", () => {
