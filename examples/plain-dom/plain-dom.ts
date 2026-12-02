@@ -84,6 +84,12 @@ export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions =
   container.classList.add("snap-demo");
   const overlay = svgElement("svg", { class: "snap-demo-guides", "aria-hidden": "true" });
 
+  /** `at` moved the least so that `box` lies inside the container. */
+  const inside = (box: Box, at: Vec): Vec => ({
+    x: Math.min(Math.max(at.x, 0), Math.max(0, container.clientWidth - box.width)),
+    y: Math.min(Math.max(at.y, 0), Math.max(0, container.clientHeight - box.height)),
+  });
+
   const place = (id: string, at: Vec): void => {
     const box = boxes.get(id);
     const el = elements.get(id);
@@ -99,6 +105,9 @@ export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions =
     el.tabIndex = 0;
     el.textContent = box.id.toUpperCase();
     el.setAttribute("aria-label", `Box ${box.id.toUpperCase()}, draggable; arrow keys move it`);
+    // The core aligns the rectangles it is given: make the drawn box, border
+    // included, exactly that rectangle whatever the page's CSS sets.
+    el.style.boxSizing = "border-box";
     el.style.inlineSize = `${String(box.width)}px`;
     el.style.blockSize = `${String(box.height)}px`;
     elements.set(box.id, el);
@@ -123,7 +132,10 @@ export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions =
     const box = target?.dataset.id === undefined ? undefined : boxes.get(target.dataset.id);
     if (!target || !box || event.button !== 0) return;
     event.preventDefault();
-    target.focus();
+    // A drag whose pointerup never came (focus loss, a second pointer) ends here.
+    end();
+    // Focus would scroll the container to the box, moving every box on screen.
+    target.focus({ preventScroll: true });
     target.setPointerCapture(event.pointerId);
     target.dataset.dragging = "";
     drag = { id: box.id, pointer: event.pointerId, start: { x: event.clientX, y: event.clientY }, origin: box };
@@ -132,8 +144,13 @@ export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions =
   const onMove = (event: PointerEvent): void => {
     const box = drag && event.pointerId === drag.pointer ? boxes.get(drag.id) : undefined;
     if (!drag || !box) return;
-    // The unsnapped position follows the pointer exactly; snapping only adds an offset to it.
-    const free = { x: drag.origin.x + event.clientX - drag.start.x, y: drag.origin.y + event.clientY - drag.start.y };
+    // The unsnapped position follows the pointer in whole pixels (clientX is
+    // fractional at most device pixel ratios), kept inside the container;
+    // snapping only adds an offset to it.
+    const free = inside(box, {
+      x: drag.origin.x + Math.round(event.clientX - drag.start.x),
+      y: drag.origin.y + Math.round(event.clientY - drag.start.y),
+    });
     if (event.altKey) {
       snapper.reset();
       showGuides([]);
@@ -142,8 +159,13 @@ export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions =
     }
     const others = [...boxes.values()].filter((b) => b.id !== drag?.id);
     const { offset, guides } = snapper.snap({ ...box, ...free }, others);
-    place(drag.id, { x: free.x + offset.x, y: free.y + offset.y });
-    showGuides(guides);
+    const snapped = { x: free.x + offset.x, y: free.y + offset.y };
+    // A snap that would push the box out of the container is dropped on that
+    // axis, with its guides, so no guide claims an alignment that is not there.
+    const kept = inside(box, snapped);
+    const out = { x: kept.x !== snapped.x, y: kept.y !== snapped.y };
+    place(drag.id, { x: out.x ? free.x : snapped.x, y: out.y ? free.y : snapped.y });
+    showGuides(guides.filter((g) => !out[g.axis]));
   };
 
   const onKey = (event: KeyboardEvent): void => {
@@ -152,8 +174,11 @@ export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions =
     const box = id === undefined ? undefined : boxes.get(id);
     if (!step || !box) return;
     event.preventDefault();
+    // The keyboard takes over from a drag in progress; its guides would
+    // describe where the boxes were before this move.
+    end();
     const scale = event.shiftKey ? 10 : 1;
-    place(box.id, { x: box.x + step.x * scale, y: box.y + step.y * scale });
+    place(box.id, inside(box, { x: box.x + step.x * scale, y: box.y + step.y * scale }));
   };
 
   container.addEventListener("pointerdown", onDown);
