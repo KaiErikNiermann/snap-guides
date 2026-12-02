@@ -55,6 +55,7 @@
     "svelte-flow"
   ],
   "devDependencies": {
+    "@antithesishq/bombadil": "0.8.0",
     "@eslint/js": "^10.0.1",
     "@sveltejs/package": "^3.0.3",
     "@xyflow/svelte": "^2.0.3",

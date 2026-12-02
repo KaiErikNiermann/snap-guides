@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><link rel="icon" href="data:,"><meta charset="utf-8"><title>plain DOM harness</title>
+<style>
+  :root { --surface: #f6f7f9; --box: #ffffff; --line: #c9ced6; --ink: #1d2430; --accent: #e0447c; --radius: 6px; }
+  body { margin: 0; font: 14px system-ui, sans-serif; color: var(--ink); }
+  #stage { position: relative; inline-size: 720px; block-size: 420px; background: var(--surface); overflow: hidden; }
+  .snap-demo-box { position: absolute; inset-block-start: 0; inset-inline-start: 0; display: grid; place-items: center; background: var(--box); border: var(--border) solid var(--line); border-radius: var(--radius); cursor: grab; touch-action: none; user-select: none; }
+  [data-sizing=border] .snap-demo-box { box-sizing: border-box; }
+  .snap-demo-box[data-dragging] { cursor: grabbing; }
+  .snap-demo-guides { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; pointer-events: none; fill: none; stroke: var(--accent); stroke-width: 1px; }
+</style></head>
+<body><div id="stage"></div><script type="module" src="./main.ts"></script></body>
+</html>

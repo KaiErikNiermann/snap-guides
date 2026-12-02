@@ -19,5 +19,5 @@
     "types": ["svelte"],
     "paths": { "@appulsauce/snap-guides": ["./src/core/index.ts"] }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "test/**/*.ts", "examples/**/*.ts", "*.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "test/**/*.ts", "examples/**/*.ts", "fuzz/**/*.ts", "*.config.ts"]
 }

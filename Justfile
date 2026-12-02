@@ -89,6 +89,21 @@ docs-check:
     pnpm --dir docs run check
     pnpm --dir docs run build
 
+# --- Fuzzing ---
+
+# Fuzz the plain DOM example with Bombadil: random drags, Alt and nudges against LTL properties (e.g. `just fuzz-dom 10m`)
+fuzz-dom limit="5m" query="sizing=border&border=1&frac=1":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p .scratch/fuzz
+    node_modules/.bin/vite fuzz/plain-dom --config fuzz/plain-dom/vite.config.ts > .scratch/fuzz/vite.log 2>&1 &
+    server=$!
+    trap 'kill "$server" 2>/dev/null || true' EXIT
+    for _ in $(seq 1 30); do curl -fs -o /dev/null http://localhost:5199/ && break; sleep 1; done
+    pnpm exec bombadil browser test "http://localhost:5199/?{{ query }}" fuzz/plain-dom/spec.ts \
+        --headless --no-sandbox --exit-on-violation --time-limit {{ limit }} --width 900 --height 600 \
+        --output-path .scratch/fuzz/trace.bin --output-path-overwrite
+
 # --- Combined ---
 
 # Everything the pre-push hook runs: lint, types, tests, build, docs
