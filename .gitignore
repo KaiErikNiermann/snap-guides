@@ -7,3 +7,11 @@ LOG.md
 .claude/settings.local.json
 /backlog/
 CLAUDE.md
+
+# Docs site build outputs
+/docs/.svelte-kit/
+/docs/build/
+/docs/.scratch/
+/docs/src/lib/api/typedoc.json
+/docs/.lint/.venv/
+.playwright-mcp/
