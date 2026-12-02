@@ -1,7 +1,7 @@
 /**
  * Alignment snapping for Konva shapes: draggable groups on a stage that pans
  * and zooms, snapped by the core's `createSnapper` in `dragmove`, with guides
- * drawn in a layer of their own.
+ * and equal gaps drawn in a layer of their own.
  *
  * `mountKonva(container)` fills `container` with a stage and returns a
  * function that destroys it. Konva draws on a canvas and cannot read CSS, so
@@ -14,10 +14,12 @@ import Konva from "konva";
 import {
   createSnapper,
   crossPath,
+  gapPath,
   GUIDE_MARKS,
   guideDashArray,
   guideEnds,
   type Box,
+  type GapGuide,
   type Guide,
 } from "@appulsauce/snap-guides";
 
@@ -59,6 +61,10 @@ const guideShapes = (guides: readonly Guide[], zoom: number, color: string): Kon
     return [...line, ...guide.points.map((p) => new Konva.Path({ ...style, data: crossPath(p, GUIDE_MARKS.cross / zoom) }))];
   });
 
+/** An equal-gap guide as one Konva path: each gap a line with a tick across either end. */
+const gapShape = (gap: GapGuide, zoom: number, color: string): Konva.Path =>
+  new Konva.Path({ data: gapPath(gap, GUIDE_MARKS.tick / zoom), stroke: color, strokeWidth: 1, strokeScaleEnabled: false, listening: false });
+
 export const mountKonva = (container: HTMLDivElement, options: KonvaOptions = {}): (() => void) => {
   const { boxes: initial = DEFAULT_BOXES, colors: colorOptions, fontFamily = "sans-serif", ...snapOptions } = options;
   const colors = { ...DEFAULT_COLORS, ...colorOptions };
@@ -96,9 +102,10 @@ export const mountKonva = (container: HTMLDivElement, options: KonvaOptions = {}
     return size ? { x: group.x(), y: group.y(), ...size, id: group.id() } : null;
   };
 
-  const showGuides = (guides: readonly Guide[]): void => {
+  const showGuides = (guides: readonly Guide[], gaps: readonly GapGuide[] = []): void => {
+    const zoom = stage.scaleX();
     overlay.destroyChildren();
-    overlay.add(...guideShapes(guides, stage.scaleX(), colors.guide));
+    overlay.add(...guideShapes(guides, zoom, colors.guide), ...gaps.map((gap) => gapShape(gap, zoom, colors.guide)));
   };
 
   const end = (): void => {
@@ -117,9 +124,9 @@ export const mountKonva = (container: HTMLDivElement, options: KonvaOptions = {}
       return;
     }
     const others = shapes.getChildren((n) => n !== group).flatMap((n) => boxOf(n) ?? []);
-    const { offset, guides } = snapper.snap(moving, others, stage.scaleX());
+    const { offset, guides, gaps } = snapper.snap(moving, others, stage.scaleX());
     group.position({ x: moving.x + offset.x, y: moving.y + offset.y });
-    showGuides(guides);
+    showGuides(guides, gaps);
   });
   shapes.on("dragend", end);
 

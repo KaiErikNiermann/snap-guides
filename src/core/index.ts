@@ -4,5 +4,5 @@
  * the boxes of a particular editor and draw its guides.
  */
 export { EPSILON, boxPoints, createSnapper, roundCoordinate, snapBoxes, unionBox, type Snapper } from "./snap.js";
-export { GUIDE_MARKS, crossPath, guideDash, guideDashArray, guideEnds, guideKey } from "./draw.js";
+export { GUIDE_MARKS, crossPath, gapKey, gapPath, guideDash, guideDashArray, guideEnds, guideKey } from "./draw.js";
 export type { Axis, Box, GapGuide, Guide, Role, SnapOptions, SnapPoint, SnapResult, Vec } from "./types.js";

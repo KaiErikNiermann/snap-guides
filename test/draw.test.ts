@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crossPath, guideDash, guideDashArray, guideEnds, guideKey, type Guide } from "../src/core/index.js";
+import { crossPath, gapKey, gapPath, guideDash, guideDashArray, guideEnds, guideKey, type GapGuide, type Guide } from "../src/core/index.js";
 
 const guide = (role: Guide["role"], points: Guide["points"]): Guide => ({ axis: "x", at: 10, role, points, ids: [] });
 
@@ -30,5 +30,23 @@ describe("guide drawing geometry", () => {
 
   it("keys guides by axis, coordinate and role", () => {
     expect(guideKey(guide("center", []))).toBe("x:10:center");
+  });
+
+  it("draws each gap as a line with a tick across either end", () => {
+    const gap: GapGuide = {
+      axis: "x",
+      kind: "continue",
+      length: 10,
+      segments: [
+        [
+          { x: 20, y: 5 },
+          { x: 30, y: 5 },
+        ],
+      ],
+      ids: [],
+    };
+    expect(gapPath(gap, 2)).toBe("M20 5L30 5M20 3L20 7M30 3L30 7");
+    expect(gapPath({ ...gap, axis: "y", segments: [[{ x: 5, y: 20 }, { x: 5, y: 30 }]] }, 2)).toBe("M5 20L5 30M3 20L7 20M3 30L7 30");
+    expect(gapKey(gap)).not.toBe(gapKey({ ...gap, kind: "center" }));
   });
 });

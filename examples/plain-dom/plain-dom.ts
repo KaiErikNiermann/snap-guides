@@ -1,7 +1,7 @@
 /**
  * Alignment snapping for plain DOM boxes, with no framework and no adapter:
  * absolutely positioned elements dragged with pointer events, snapped by the
- * core's `createSnapper`, and guides drawn into an SVG overlay.
+ * core's `createSnapper`, and guides and equal gaps drawn into an SVG overlay.
  *
  * `mountPlainDom(container)` fills `container` and returns a function that
  * removes everything it added. Styling is left to the page: it sets classes
@@ -12,10 +12,12 @@
 import {
   createSnapper,
   crossPath,
+  gapPath,
   GUIDE_MARKS,
   guideDash,
   guideEnds,
   type Box,
+  type GapGuide,
   type Guide,
   type Vec,
 } from "@appulsauce/snap-guides";
@@ -64,6 +66,9 @@ const guideMarks = (guides: readonly Guide[]): SVGElement[] =>
     return [...line, ...guide.points.map((p) => svgElement("path", { d: crossPath(p, GUIDE_MARKS.cross) }))];
   });
 
+/** The SVG marks for equal `gaps` at zoom 1: each gap a line with a tick across either end. */
+const gapMarks = (gaps: readonly GapGuide[]): SVGElement[] => gaps.map((gap) => svgElement("path", { d: gapPath(gap, GUIDE_MARKS.tick) }));
+
 export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions = {}): (() => void) => {
   const { boxes: initial = DEFAULT_BOXES, ...snapOptions } = options;
   const snapper = createSnapper(snapOptions);
@@ -107,8 +112,8 @@ export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions =
   }
   container.append(overlay);
 
-  const showGuides = (guides: readonly Guide[]): void => {
-    overlay.replaceChildren(...guideMarks(guides));
+  const showGuides = (guides: readonly Guide[], gaps: readonly GapGuide[] = []): void => {
+    overlay.replaceChildren(...guideMarks(guides), ...gapMarks(gaps));
   };
 
   const end = (): void => {
@@ -149,14 +154,17 @@ export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions =
       return;
     }
     const others = [...boxes.values()].filter((b) => b.id !== drag?.id);
-    const { offset, guides } = snapper.snap({ ...box, ...free }, others);
+    const { offset, guides, gaps } = snapper.snap({ ...box, ...free }, others);
     const snapped = { x: free.x + offset.x, y: free.y + offset.y };
     // A snap that would push the box out of the container is dropped on that
-    // axis, with its guides, so no guide claims an alignment that is not there.
+    // axis, with its guides and gaps, so none claims an alignment that is not there.
     const kept = inside(box, snapped);
     const out = { x: kept.x !== snapped.x, y: kept.y !== snapped.y };
     place(drag.id, { x: out.x ? free.x : snapped.x, y: out.y ? free.y : snapped.y });
-    showGuides(guides.filter((g) => !out[g.axis]));
+    showGuides(
+      guides.filter((g) => !out[g.axis]),
+      gaps.filter((g) => !out[g.axis]),
+    );
   };
 
   const onKey = (event: KeyboardEvent): void => {

@@ -20,7 +20,7 @@ import {
   type NodeTargetEventWithPointer,
   type XYPosition,
 } from "@xyflow/svelte";
-import { createSnapper, type Box, type Guide, type SnapOptions, type Vec } from "../core/index.js";
+import { createSnapper, type Box, type GapGuide, type Guide, type SnapOptions, type Vec } from "../core/index.js";
 
 type DragEvent = MouseEvent | TouchEvent;
 
@@ -34,6 +34,8 @@ export interface NodeSnapOptions<NodeType extends Node = Node> extends SnapOptio
 export interface NodeSnap<NodeType extends Node = Node> {
   /** The guides to draw now; hand them to `<SnapGuides>`. Empty between drags. */
   readonly guides: readonly Guide[];
+  /** The equal gaps to draw now; hand them to `<SnapGuides gaps>`. Empty between drags. */
+  readonly gaps: readonly GapGuide[];
   /** Pass to `<SvelteFlow onnodedrag>`. */
   readonly onnodedrag: NodeTargetEventWithPointer<DragEvent, NodeType>;
   /** Pass to `<SvelteFlow onnodedragstop>`. */
@@ -57,6 +59,7 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
   const suspend = options.suspend ?? ((event: DragEvent) => event.altKey);
 
   let guides = $state.raw<readonly Guide[]>([]);
+  let gaps = $state.raw<readonly GapGuide[]>([]);
   /** The offset the last drag frame applied, re-applied when the drag ends. */
   let last: Vec = ZERO;
 
@@ -111,12 +114,16 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
   const stop = (): void => {
     snapper.reset();
     guides = [];
+    gaps = [];
     last = ZERO;
   };
 
   return {
     get guides() {
       return guides;
+    },
+    get gaps() {
+      return gaps;
     },
     onnodedrag: ({ nodes, event }) => {
       if (suspend(event)) {
@@ -128,6 +135,7 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
       const ids = nodes.map((n) => n.id);
       const result = snapper.snap(moving, referenceBoxes(ids), store.viewport.zoom);
       guides = result.guides;
+      gaps = result.gaps;
       last = result.offset;
       if (last.x !== 0 || last.y !== 0) place(nodes, last, true);
     },

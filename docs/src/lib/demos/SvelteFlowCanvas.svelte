@@ -49,5 +49,5 @@
   onnodedragstop={snap.onnodedragstop}
 >
   <Background />
-  <SnapGuides guides={snap.guides} />
+  <SnapGuides guides={snap.guides} gaps={snap.gaps} />
 </SvelteFlow>

@@ -1,12 +1,13 @@
 /**
  * Geometry for drawing guides, shared by every renderer so they draw the same
  * marks: a line between a guide's outermost points, a small cross on each
- * aligned point, and dashes for centre guides, as in Excalidraw.
+ * aligned point, and dashes for centre guides, as in Excalidraw; for equal
+ * gaps, each gap as a line with a short tick across either end.
  */
-import type { Guide, Vec } from "./types.js";
+import type { GapGuide, Guide, Vec } from "./types.js";
 
-/** Half the cross size and the centre-guide dash pattern, in screen pixels. */
-export const GUIDE_MARKS = { cross: 3, dash: [4, 3] } as const;
+/** Half the cross size, the centre-guide dash pattern and half a gap's end tick, in screen pixels. */
+export const GUIDE_MARKS = { cross: 3, dash: [4, 3], tick: 4 } as const;
 
 /** A stable key for a guide within one frame's list, for keyed rendering. */
 export const guideKey = (guide: Guide): string => `${guide.axis}:${String(guide.at)}:${guide.role}`;
@@ -37,3 +38,23 @@ export const guideDashArray = (guide: Guide, zoom: number): readonly number[] | 
 
 /** The dash pattern for a guide at `zoom`, as an SVG `stroke-dasharray`, or undefined for a solid edge guide. */
 export const guideDash = (guide: Guide, zoom: number): string | undefined => guideDashArray(guide, zoom)?.join(" ");
+
+/** A stable key for a gap guide within one frame's list, for keyed rendering. */
+export const gapKey = (gap: GapGuide): string =>
+  [gap.axis, gap.kind, ...gap.segments.flatMap(([a, b]) => [a.x, a.y, b.x, b.y].map(String))].join(":");
+
+/**
+ * SVG path data for a gap guide: each gap a line from its start to its end,
+ * with a tick across either end reaching `half` world units each way (for a
+ * gap along x, from $(x, c - h)$ to $(x, c + h)$ with $h = $ `half`).
+ */
+export const gapPath = (gap: GapGuide, half: number): string =>
+  gap.segments
+    .map(([a, b]) => {
+      const tick = (p: Vec): string =>
+        gap.axis === "x"
+          ? `M${String(p.x)} ${String(p.y - half)}L${String(p.x)} ${String(p.y + half)}`
+          : `M${String(p.x - half)} ${String(p.y)}L${String(p.x + half)} ${String(p.y)}`;
+      return `M${String(a.x)} ${String(a.y)}L${String(b.x)} ${String(b.y)}${tick(a)}${tick(b)}`;
+    })
+    .join("");

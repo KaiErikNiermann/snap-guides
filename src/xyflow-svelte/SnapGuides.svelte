@@ -2,19 +2,21 @@
   Draws the guides from `useNodeSnap` on the Svelte Flow canvas, in flow
   coordinates (a ViewportPortal), so they pan and zoom with the nodes. Lines
   stay one screen pixel wide at any zoom; each aligned point gets a small cross,
-  as in Excalidraw; centre guides are dashed.
+  as in Excalidraw; centre guides are dashed. Equal gaps (`gaps`) are drawn as
+  lines with a tick across each end.
 
   Colour: set `--snap-guide-color` on any ancestor (default a magenta that reads
   on light and dark canvases).
 -->
 <script lang="ts">
   import { useSvelteFlowStore, ViewportPortal } from "@xyflow/svelte";
-  import { crossPath, GUIDE_MARKS, guideDash, guideEnds, guideKey, type Guide } from "../core/index.js";
+  import { crossPath, gapKey, gapPath, GUIDE_MARKS, guideDash, guideEnds, guideKey, type GapGuide, type Guide } from "../core/index.js";
 
   interface Props {
     guides: readonly Guide[];
+    gaps?: readonly GapGuide[];
   }
-  const { guides }: Props = $props();
+  const { guides, gaps = [] }: Props = $props();
   // Derived, so it follows the store a <SvelteFlowProvider> swaps in (see node-snap.svelte.ts).
   const store = $derived(useSvelteFlowStore());
   const zoom = $derived(store.viewport.zoom);
@@ -30,6 +32,9 @@
       {#each guide.points as p (`${String(p.x)},${String(p.y)}`)}
         <path d={crossPath(p, GUIDE_MARKS.cross / zoom)} />
       {/each}
+    {/each}
+    {#each gaps as gap (gapKey(gap))}
+      <path d={gapPath(gap, GUIDE_MARKS.tick / zoom)} />
     {/each}
   </svg>
 </ViewportPortal>
