@@ -16,7 +16,8 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "noEmit": true,
-    "types": ["svelte"]
+    "types": ["svelte"],
+    "paths": { "@appulsauce/snap-guides": ["./src/core/index.ts"] }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "test/**/*.ts", "*.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "test/**/*.ts", "examples/**/*.ts", "*.config.ts"]
 }
