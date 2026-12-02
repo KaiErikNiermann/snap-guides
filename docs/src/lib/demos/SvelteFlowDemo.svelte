@@ -23,4 +23,9 @@
     block-size: var(--demo-canvas-height);
     --snap-guide-color: var(--color-guide);
   }
+
+  /* xyflow sets its attribution at 10px, under the site's 12px floor. */
+  .canvas :global(.svelte-flow__attribution) {
+    font-size: var(--text-xs);
+  }
 </style>

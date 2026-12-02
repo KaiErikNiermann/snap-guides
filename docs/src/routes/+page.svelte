@@ -31,6 +31,12 @@
   </div>
 </section>
 
-<Demo>
-  <PlainDomDemo />
-</Demo>
+<div class="flex flex-col gap-2">
+  <Demo>
+    <PlainDomDemo />
+  </Demo>
+  <p class="text-sm text-ink-dim">
+    Drag a box near another to see it snap. Hold <kbd>Alt</kbd> to drag freely, or
+    focus a box and use the arrow keys.
+  </p>
+</div>
