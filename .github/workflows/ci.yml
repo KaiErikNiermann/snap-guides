@@ -72,6 +72,7 @@ jobs:
       - run: just semgrep
       - run: just semgrep-test
       - run: just dup
+      - run: just unused
 
   lib:
     needs: changes

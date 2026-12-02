@@ -45,6 +45,10 @@ semgrep:
 semgrep-test:
     cd docs/.lint && EIO_BACKEND=posix poetry run semgrep --metrics=off --test --config ../../.semgrep/snap-guides.yml ../../.semgrep/snap-guides.ts
 
+# Unused files, exports and dependencies (knip.config.ts)
+unused:
+    pnpm exec knip --no-progress
+
 # Copy-paste check with jscpd (.jscpd.json: fails past 2% duplicated)
 dup:
     pnpm exec jscpd
@@ -118,5 +122,5 @@ fuzz-dom limit="5m" query="sizing=border&border=1&frac=1":
 
 # --- Combined ---
 
-# Everything the pre-push hook and CI run: lint, rules, duplication, types, tests, build, docs
-check: lint semgrep semgrep-test dup typecheck test build docs-check
+# Everything the pre-push hook and CI run: lint, rules, duplication, unused code, types, tests, build, docs
+check: lint semgrep semgrep-test dup unused typecheck test build docs-check

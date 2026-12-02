@@ -1,0 +1,35 @@
+/**
+ * knip: unused files, exports and dependencies. The docs import demos from
+ * Markdown pages and fonts from CSS, which knip does not read by itself.
+ */
+import type { KnipConfig } from "knip";
+
+/** The script blocks of a Markdown (mdsvex) page: where its imports are. */
+const mdScripts = (text: string): string =>
+  [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)].map((m) => m[1] ?? "").join("\n");
+
+/** CSS `@import`s and `@plugin`s as JS imports, so their packages count as used. */
+const cssImports = (text: string): string =>
+  [...text.matchAll(/@(?:import|plugin)\s+['"]([^'"]+)['"]/g)].map((m) => `import "${m[1] ?? ""}";`).join("\n");
+
+const config: KnipConfig = {
+  workspaces: {
+    ".": {
+      entry: ["examples/**/*.ts", "fuzz/**/*.ts"],
+      project: ["src/**/*.{ts,svelte}", "examples/**/*.ts", "fuzz/**/*.ts", "test/**/*.ts"],
+      // Run as binaries through pnpm exec, never imported.
+      ignoreDependencies: ["jscpd"],
+    },
+    docs: {
+      entry: ["src/routes/**/*.{svelte,ts,md}", "highlight.ts"],
+      project: ["src/**/*.{ts,svelte,css,md}", "*.ts"],
+      // The docs' semgrep runs from a Poetry venv (docs/.lint).
+      ignoreBinaries: ["poetry"],
+    },
+  },
+  compilers: { md: mdScripts, css: cssImports },
+  // docs/tsconfig.json extends SvelteKit's generated base ($app/tsconfig), not a package.
+  ignoreIssues: { "docs/tsconfig.json": ["unlisted"] },
+};
+
+export default config;
