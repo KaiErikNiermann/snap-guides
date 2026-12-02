@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "Alignment snapping with guide lines for node editors and canvases: a framework-free core over plain boxes, and an adapter for Svelte Flow (xyflow).",
   "license": "MIT",
+  "author": "Kai Erik Niermann",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KaiErikNiermann/snap-guides.git"
+  },
+  "homepage": "https://kaierikniermann.github.io/snap-guides/",
+  "bugs": {
+    "url": "https://github.com/KaiErikNiermann/snap-guides/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
