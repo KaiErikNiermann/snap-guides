@@ -47,6 +47,8 @@ semgrep-test:
 
 # Unused files, exports and dependencies (knip.config.ts)
 unused:
+    # The docs' tsconfig extends SvelteKit's generated one, absent in a fresh clone.
+    pnpm --dir docs exec svelte-kit sync
     pnpm exec knip --no-progress
 
 # Copy-paste check with jscpd (.jscpd.json: fails past 2% duplicated)
