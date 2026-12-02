@@ -68,7 +68,27 @@ board port="6430" host=env("BACKLOG_BOARD_HOST", ""):
     echo "board on http://$host:{{ port }} (open the ?token= URL printed below unless the host is 127.0.0.1)" >&2
     exec {{ board_dir }}/dist/backlog browser --port {{ port }} --host "$host" --no-open
 
+# --- Docs ---
+
+# Serve the docs site with live reload (builds the library and the API data first)
+docs-dev:
+    pnpm --dir docs run dev
+
+# Build the docs site into docs/build
+docs-build:
+    pnpm --dir docs run build
+
+# Preview the built docs site
+docs-preview:
+    pnpm --dir docs run preview
+
+# Lint, type-check and build the docs site
+docs-check:
+    pnpm --dir docs run lint
+    pnpm --dir docs run check
+    pnpm --dir docs run build
+
 # --- Combined ---
 
-# Everything the pre-push hook runs: lint, types, tests, build
-check: lint typecheck test build
+# Everything the pre-push hook runs: lint, types, tests, build, docs
+check: lint typecheck test build docs-check
