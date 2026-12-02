@@ -101,6 +101,61 @@ const SUFFIX = '.highlight.js';
  * resolved to a virtual id, so no other plugin (Vite's CSS pipeline, for a
  * stylesheet) takes the file for its own.
  */
+/** A file a listed source imports by relative path, and its text. */
+interface Neighbour {
+  readonly file: string;
+  readonly source: string;
+}
+
+const RELATIVE_IMPORT = /\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]/g;
+
+/**
+ * The files `source` imports by relative path, and theirs in turn: twoslash
+ * checks one file at a time and cannot read them from disk.
+ */
+async function localImports(
+  file: string,
+  source: string,
+  seen = new Set<string>([file])
+): Promise<Neighbour[]> {
+  const found: Neighbour[] = [];
+  for (const [, specifier] of source.matchAll(RELATIVE_IMPORT)) {
+    if (specifier === undefined) continue;
+    const target = path
+      .resolve(path.dirname(file), specifier)
+      .replace(/\.js$/, '.ts');
+    if (seen.has(target)) continue;
+    seen.add(target);
+    const text = await readFile(target, 'utf8');
+    found.push(
+      {file: target, source: text},
+      ...(await localImports(target, text, seen))
+    );
+  }
+  return found;
+}
+
+/** A file's name relative to the repository, as twoslash sees it. */
+const repoName = (file: string): string =>
+  path.relative(path.join(root, '..'), file);
+
+/**
+ * `source` preceded by its neighbours as twoslash files above a cut, so the
+ * listing shows only `file` but type-checks against the real neighbours. The
+ * names are relative to the repository, keeping relative imports intact.
+ */
+function withNeighbours(
+  file: string,
+  source: string,
+  neighbours: readonly Neighbour[]
+): string {
+  if (neighbours.length === 0) return source;
+  const before = neighbours.map(
+    (n) => `// @filename: ${repoName(n.file)}\n${n.source}\n`
+  );
+  return `${before.join('')}// @filename: ${repoName(file)}\n// ---cut---\n${source}`;
+}
+
 function highlightImports(): Plugin {
   return {
     name: 'snap-guides-docs:highlight',
@@ -114,9 +169,13 @@ function highlightImports(): Plugin {
       if (!id.startsWith(VIRTUAL)) return;
       const file = id.slice(VIRTUAL.length, -SUFFIX.length);
       this.addWatchFile(file);
+      const source = await readFile(file, 'utf8');
+      const lang = path.extname(file).slice(1);
+      const neighbours = lang === 'ts' ? await localImports(file, source) : [];
+      for (const n of neighbours) this.addWatchFile(n.file);
       const html = await highlight(
-        await readFile(file, 'utf8'),
-        path.extname(file).slice(1)
+        withNeighbours(file, source, neighbours),
+        lang
       );
       return `export default ${JSON.stringify(html)};`;
     },
