@@ -29,7 +29,7 @@ rules:
       include: ["*.css"]
       exclude: ["*tokens.css", "*theme.css", "*app.css", "*.min.css"]
     pattern-regex: >-
-      (?m)^(?!\s*@)(?![^\n]*--[\w-]+\s*:)[^\n]*?(?:^|[{;])\s*[a-z][a-z-]*\s*:[^\n;]*?(?<![-\w#])(?!0\b)(?!1px\b)(?!2px\b)\d+(?:\.\d+)?(px|rem|em)\b
+      (?m)^(?!\s*@)(?![^\n]*--[\w-]+\s*:)[^\n]*?(?:^|[{;])[ \t]*[a-z][a-z-]*\s*:[^\n;]*?(?<![-\w#.])(?!0(?:\.0+)?(?:px|rem|em)?(?![\w.]))(?!1px\b)(?!2px\b)\d+(?:\.\d+)?(px|rem|em)\b
 
   - id: pc1-raw-color-outside-tokens
     languages: [generic]
@@ -42,6 +42,34 @@ rules:
       exclude: ["*tokens.css", "*theme.css", "*app.css", "*.min.css"]
     pattern-regex: >-
       (?m)^(?!\s*@)(?![^\n]*--[\w-]+\s*:)[^\n]*?(?:^|[{;])\s*[a-z][a-z-]*\s*:[^\n;]*?(#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?)\s*\()
+
+  - id: pc1-raw-color-in-custom-property
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      PC-1: a custom property set to a literal colour outside the token file. Usually a
+      third-party theme (a Markdown editor, a chart, a date picker) re-skinned with its own
+      palette, which a refactor of the token table never reaches. Bind the library's
+      variable to a token instead: --lib-bg: var(--surface). (pc1-raw-color-outside-tokens
+      skips custom properties on purpose, so this is the rule that sees them.)
+    paths:
+      include: ["*.css"]
+      exclude: ["*tokens.css", "*tokens.*.css", "*theme.css", "*.min.css"]
+    pattern-regex: >-
+      (?m)^[^\n]*?--[\w-]+\s*:[^;\n]*?(#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch|oklab|lab|lch)\s*\()
+
+  - id: pc1-raw-color-in-script
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      PC-1: a literal colour in a string in script or markup code, usually an inline style
+      (style={{ backgroundColor: getDotColor(s) }} returning "#3b82f6"). No CSS checker
+      sees it and no class-name codemod reaches it. Return a token instead: "var(--done-line)".
+    paths:
+      include: ["*.ts", "*.tsx", "*.js", "*.jsx", "*.svelte", "*.vue"]
+      exclude: ["*tokens*", "*theme*", "*.test.*", "*.spec.*", "*.d.ts"]
+    pattern-regex: >-
+      ["'`]#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3}(?:[0-9a-fA-F]{2})?)?["'`]
 
   - id: pc1-tailwind-arbitrary-value
     languages: [generic]
@@ -90,10 +118,11 @@ rules:
       PC-3/PC-4: an `!` modifier means the consumer is fighting a specificity race the
       component did not anticipate. Extend the component's variant enumeration so
       "override" becomes "select".
+    # The lookahead skips `!x ||`, `!x && ...` and `!x)`: boolean negation in script code.
     paths:
       include: ["*.svelte", "*.html", "*.vue", "*.tsx", "*.jsx", "*.astro", "*.ts"]
     pattern-regex: >-
-      (?<=["'\s])(![a-z][\w-]*(?:-[\w.\[\]/%#]+)?|[a-z][\w-]*-[\w.\[\]/%#]+!)(?=["'\s])
+      (?<=["'\s])(![a-z][\w-]*(?:-[\w.\[\]/%#]+)?|[a-z][\w-]*-[\w.\[\]/%#]+!)(?=["'`]|\s+(?![|&?=)]))
 
   - id: pc3-classname-conditional-soup
     languages: [typescript]
@@ -124,10 +153,15 @@ rules:
     paths:
       include: ["*.css", "*.svelte", "*.vue"]
       exclude: ["*.min.css"]
+    options:
+      generic_ellipsis_max_span: 10000
     patterns:
       - pattern-regex: "!\\s*important"
       # prefers-reduced-motion overrides are the one sanctioned use.
       - pattern-not-regex: "(animation-duration|transition-duration|scroll-behavior)[^;]*!\\s*important"
+      # A comment that names the keyword is not a use of it (2026-11-25).
+      - pattern-not-inside: |
+          /* ... */
 
   - id: pc4-z-index-escalation
     languages: [generic]
@@ -183,8 +217,21 @@ rules:
     paths:
       include: ["*.css", "*.svelte", "*.vue"]
       exclude: ["*.min.css"]
-    pattern-regex: >-
-      (?m)^(?!\s*@)[^\n]*?(?<![-\w])((padding|margin|border|inset|scroll-padding|scroll-margin)-(left|right|top|bottom)|(width|height|max-width|max-height|min-width|min-height|top|bottom|left|right|float|text-align\s*:\s*(left|right)))\s*:
+    # A component's <script> holds TypeScript, where `left:`, `top:` or `width:` are object keys or
+    # parameters (a chart's margins, 2026-11-24), so script blocks are excluded. `text-align` takes
+    # its own alternative: it was spelled so that it needed a second colon and never matched.
+    options:
+      generic_ellipsis_max_span: 10000
+    patterns:
+      - pattern-regex: >-
+          (?m)^(?!\s*@)[^\n]*?(?<![-\w])(((padding|margin|border|inset|scroll-padding|scroll-margin)-(left|right|top|bottom)|width|height|max-width|max-height|min-width|min-height|top|bottom|left|right|float)\s*:|text-align\s*:\s*(left|right)\b)
+      - pattern-not-inside: |
+          <script ...>
+          ...
+          </script>
+      # Prose in a CSS comment ("the target height: ...") is not a declaration (2026-11-25).
+      - pattern-not-inside: |
+          /* ... */
 
   - id: pc8-tailwind-physical-utility
     languages: [generic]
@@ -212,15 +259,50 @@ rules:
     pattern-regex: >-
       (?<![-\w])(if\s*\(\s*style\(|@function\s|@mixin\s|interpolate-size\s*:|calc-size\s*\(|corner-shape\s*:|reading-flow\s*:|masonry|item-pack\s*:|::picker\s*\(|paint\s*\(\s*--)
 
+  # Context-aware: a use is fine inside an `@supports` block whose condition names the same feature
+  # (`@supports (text-box: ...)`, or `(...) and (text-box: ...)`). Not inside `@supports not (...)`,
+  # which is the fallback branch, nor under a guard for some other feature. The condition itself is a
+  # mention, not a use. The guarded block is a recursive regex over balanced braces, not a generic
+  # `{ ... }`: that one ends at the first `}`, so a use after the guard's first rule read as
+  # unguarded (seen 2026-11-22 on a guard holding four rules). Known gap: `(a) and (not (feature:
+  # ...))` still counts as a guard.
   - id: pc9-unguarded-progressive-enhancement
     languages: [generic]
     severity: INFO
     message: >-
-      PC-9: Tier-3 feature (not in every engine, or very recently landed). Confirm the
-      page is correct with this rule deleted, and guard with @supports if it is
-      load-bearing. See references/baseline.md.
+      PC-9: Tier-3 feature (not in every engine, or very recently landed) outside an
+      @supports guard that names it. Confirm the page is correct without it, and guard it
+      with @supports (feature: value). See references/baseline.md.
     paths:
       include: ["*.css", "*.svelte", "*.vue"]
       exclude: ["*.min.css"]
-    pattern-regex: >-
-      (?<![-\w])(text-box(-trim|-edge)?\s*:|animation-timeline\s*:|scroll-timeline|view-timeline|margin-trim\s*:|text-spacing-trim\s*:|initial-letter\s*:|background-clip\s*:\s*text|overscroll-behavior\s*:)
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-regex: '(?<![-\w])text-box(-trim|-edge)?\s*:'
+              - pattern-not-regex: '@supports\s+(?!not\b)[^{]*\(\s*text-box\b[^{]*(\{(?:[^{}]|(?1))*\})'
+          - patterns:
+              - pattern-regex: '(?<![-\w])animation-timeline\s*:'
+              - pattern-not-regex: '@supports\s+(?!not\b)[^{]*\(\s*animation-timeline\b[^{]*(\{(?:[^{}]|(?1))*\})'
+          - patterns:
+              - pattern-regex: '(?<![-\w])scroll-timeline'
+              - pattern-not-regex: '@supports\s+(?!not\b)[^{]*\(\s*scroll-timeline\b[^{]*(\{(?:[^{}]|(?1))*\})'
+          - patterns:
+              - pattern-regex: '(?<![-\w])view-timeline'
+              - pattern-not-regex: '@supports\s+(?!not\b)[^{]*\(\s*view-timeline\b[^{]*(\{(?:[^{}]|(?1))*\})'
+          - patterns:
+              - pattern-regex: '(?<![-\w])margin-trim\s*:'
+              - pattern-not-regex: '@supports\s+(?!not\b)[^{]*\(\s*margin-trim\b[^{]*(\{(?:[^{}]|(?1))*\})'
+          - patterns:
+              - pattern-regex: '(?<![-\w])text-spacing-trim\s*:'
+              - pattern-not-regex: '@supports\s+(?!not\b)[^{]*\(\s*text-spacing-trim\b[^{]*(\{(?:[^{}]|(?1))*\})'
+          - patterns:
+              - pattern-regex: '(?<![-\w])initial-letter\s*:'
+              - pattern-not-regex: '@supports\s+(?!not\b)[^{]*\(\s*initial-letter\b[^{]*(\{(?:[^{}]|(?1))*\})'
+          - patterns:
+              - pattern-regex: '(?<![-\w])background-clip\s*:\s*text'
+              - pattern-not-regex: '@supports\s+(?!not\b)[^{]*\(\s*background-clip\b[^{]*(\{(?:[^{}]|(?1))*\})'
+          - patterns:
+              - pattern-regex: '(?<![-\w])overscroll-behavior\s*:'
+              - pattern-not-regex: '@supports\s+(?!not\b)[^{]*\(\s*overscroll-behavior\b[^{]*(\{(?:[^{}]|(?1))*\})'
+      - pattern-not-regex: '@supports[^{]*'
