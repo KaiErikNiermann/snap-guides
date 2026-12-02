@@ -32,12 +32,17 @@ describe("laws found by fuzzing", () => {
     );
   });
 
+  /** A scene and the same references in a random order. */
+  const permutedScene = sceneArb(dyadic).chain((scene) =>
+    fc
+      .shuffledSubarray([...scene.references], { minLength: scene.references.length, maxLength: scene.references.length })
+      .map((perm) => ({ scene, perm })),
+  );
+
   it("reference order does not change the offset", () => {
     check(
       fc.property(
-        sceneArb(dyadic).chain((scene) =>
-          fc.shuffledSubarray([...scene.references], { minLength: scene.references.length, maxLength: scene.references.length }).map((perm) => ({ scene, perm })),
-        ),
+        permutedScene,
         ({ scene, perm }) => {
           expect(run({ ...scene, references: perm }).offset).toEqual(run(scene).offset);
         },
@@ -48,9 +53,7 @@ describe("laws found by fuzzing", () => {
   it("reference order does not change the guides", () => {
     check(
       fc.property(
-        sceneArb(dyadic).chain((scene) =>
-          fc.shuffledSubarray([...scene.references], { minLength: scene.references.length, maxLength: scene.references.length }).map((perm) => ({ scene, perm })),
-        ),
+        permutedScene,
         ({ scene, perm }) => {
           expectSameGuides(summarise(run({ ...scene, references: perm }).guides), summarise(run(scene).guides));
         },
