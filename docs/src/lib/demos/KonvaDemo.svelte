@@ -7,14 +7,7 @@
   import {mountKonva} from '../../../../examples/konva/konva.ts';
   import type {Attachment} from 'svelte/attachments';
 
-  /** Box positions and sizes as fractions of the canvas width and height. */
-  const LAYOUT = [
-    {id: 'a', x: 0.05, y: 0.08, w: 0.24, h: 0.22},
-    {id: 'b', x: 0.38, y: 0.16, w: 0.17, h: 0.3},
-    {id: 'c', x: 0.66, y: 0.06, w: 0.27, h: 0.17},
-    {id: 'd', x: 0.12, y: 0.58, w: 0.2, h: 0.15},
-    {id: 'e', x: 0.52, y: 0.64, w: 0.3, h: 0.24},
-  ] as const;
+  import {demoBoxes} from './layout.ts';
 
   /** The computed value of a colour token, as canvas understands it. */
   const resolve = (el: HTMLElement, token: string): string => {
@@ -29,13 +22,7 @@
   const build = (canvas: HTMLDivElement): (() => void) => {
     const {clientWidth: w, clientHeight: h} = canvas;
     return mountKonva(canvas, {
-      boxes: LAYOUT.map((b) => ({
-        id: b.id,
-        x: Math.round(b.x * w),
-        y: Math.round(b.y * h),
-        width: Math.round(b.w * w),
-        height: Math.round(b.h * h),
-      })),
+      boxes: demoBoxes(w, h),
       colors: {
         fill: resolve(canvas, '--color-surface'),
         stroke: resolve(canvas, '--color-ink-dim'),

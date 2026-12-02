@@ -15,11 +15,13 @@ import {
   createSnapper,
   crossPath,
   GUIDE_MARKS,
+  guideDashArray,
   guideEnds,
   type Box,
   type Guide,
-  type SnapOptions,
 } from "@appulsauce/snap-guides";
+
+import { DEFAULT_BOXES, type SceneOptions } from "../scene.js";
 
 export interface KonvaColors {
   readonly fill: string;
@@ -28,21 +30,11 @@ export interface KonvaColors {
   readonly guide: string;
 }
 
-export interface KonvaOptions extends SnapOptions {
-  /** The boxes to show, in stage units. Each needs an `id`. */
-  readonly boxes?: readonly (Box & { readonly id: string })[];
+export interface KonvaOptions extends SceneOptions {
   readonly colors?: Partial<KonvaColors>;
   /** The text font, as a CSS font family. */
   readonly fontFamily?: string;
 }
-
-const DEFAULT_BOXES = [
-  { id: "a", x: 40, y: 40, width: 160, height: 90 },
-  { id: "b", x: 280, y: 70, width: 120, height: 120 },
-  { id: "c", x: 470, y: 30, width: 180, height: 70 },
-  { id: "d", x: 90, y: 230, width: 140, height: 60 },
-  { id: "e", x: 360, y: 260, width: 200, height: 100 },
-] as const;
 
 const DEFAULT_COLORS: KonvaColors = { fill: "#ffffff", stroke: "#8a8a99", text: "#3a3a48", guide: "#d6246e" };
 
@@ -60,7 +52,7 @@ const guideShapes = (guides: readonly Guide[], zoom: number, color: string): Kon
           new Konva.Line({
             ...style,
             points: [ends[0].x, ends[0].y, ends[1].x, ends[1].y],
-            dash: guide.role === "center" ? GUIDE_MARKS.dash.map((d) => d / zoom) : [],
+            dash: [...(guideDashArray(guide, zoom) ?? [])],
           }),
         ]
       : [];

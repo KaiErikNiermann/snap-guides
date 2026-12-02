@@ -17,22 +17,12 @@ import {
   guideEnds,
   type Box,
   type Guide,
-  type SnapOptions,
   type Vec,
 } from "@appulsauce/snap-guides";
 
-export interface PlainDomOptions extends SnapOptions {
-  /** The boxes to show, in container pixels. Each needs an `id`. */
-  readonly boxes?: readonly (Box & { readonly id: string })[];
-}
+import { DEFAULT_BOXES, type SceneOptions } from "../scene.js";
 
-const DEFAULT_BOXES = [
-  { id: "a", x: 40, y: 40, width: 160, height: 90 },
-  { id: "b", x: 280, y: 70, width: 120, height: 120 },
-  { id: "c", x: 470, y: 30, width: 180, height: 70 },
-  { id: "d", x: 90, y: 230, width: 140, height: 60 },
-  { id: "e", x: 360, y: 260, width: 200, height: 100 },
-] as const;
+export type PlainDomOptions = SceneOptions;
 
 const SVG = "http://www.w3.org/2000/svg";
 const NUDGE: Readonly<Record<string, Vec>> = {
