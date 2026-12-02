@@ -156,13 +156,14 @@ describe("the same laws at default options", () => {
 });
 
 describe("hysteresis laws found by fuzzing", () => {
-  it("draws a guide on every axis it snapped, at every step of a drag", () => {
+  it("draws a guide or a gap on every axis it snapped, at every step of a drag", () => {
     check(
       fc.property(dragArb, (drag) => {
         const snapper = createSnapper(drag.options);
         for (const box of positions(drag)) {
-          const { offset, guides } = snapper.snap(box, drag.references, drag.zoom);
-          for (const axis of AXES) if (offset[axis] !== 0) expect(guides.some((g) => g.axis === axis)).toBe(true);
+          const { offset, guides, gaps } = snapper.snap(box, drag.references, drag.zoom);
+          for (const axis of AXES)
+            if (offset[axis] !== 0) expect(guides.some((g) => g.axis === axis) || gaps.some((g) => g.axis === axis)).toBe(true);
         }
       }),
     );

@@ -69,6 +69,7 @@ export const optionsArb: fc.Arbitrary<SnapOptions> = fc.record(
     clusterBreak: fc.constantFrom(10, 50, 200, Infinity),
     release: fc.constantFrom(1, 1.5, 2),
     switchAdvantage: fc.constantFrom(0, 2, 5),
+    gaps: fc.boolean(),
   },
   { requiredKeys: [] },
 );
@@ -84,6 +85,65 @@ export interface Scene {
 
 export const sceneArb = (coord: (span: number) => fc.Arbitrary<number> = coordinate): fc.Arbitrary<Scene> =>
   fc.record({ moving: boxArb(coord, fc.constant("m")), references: referencesArb(coord), zoom: zoomArb, options: optionsArb });
+
+/**
+ * A scene built to reach the gap rules: a row of two to four boxes along one
+ * axis that overlap a shared band across it (spaced evenly or not), the
+ * moving box near where a rule would put it (beyond either end of the row, or
+ * between two of its boxes) give or take twice the threshold, and up to three
+ * unrelated boxes. Gaps are on.
+ */
+export const gapSceneArb = (coord: (span: number) => fc.Arbitrary<number> = dyadic): fc.Arbitrary<Scene> => {
+  /** A positive length up to about `span`, at least `min`. */
+  const length = (span: number, min: number): fc.Arbitrary<number> => coord(span).map((n) => Math.abs(n) + min);
+  const band = fc.record({ low: coord(30).map(Math.abs), size: length(60, 10) });
+  const extra = fc.array(boxArb(coord, fc.constant(undefined)), { maxLength: 3 });
+  return fc
+    .record({
+      axis: fc.constantFrom("x" as const, "y" as const),
+      sizes: fc.array(length(80, 1), { minLength: 2, maxLength: 4 }),
+      even: fc.boolean(),
+      gap: length(60, 1),
+      gaps: fc.array(length(60, 1), { minLength: 3, maxLength: 3 }),
+      across: fc.array(band, { minLength: 4, maxLength: 5 }),
+      size: length(60, 1),
+      place: fc.nat(),
+      jitter: fc.double({ min: -2, max: 2, noNaN: true }),
+      extra,
+      zoom: zoomArb,
+      options: optionsArb.map((o) => ({ ...o, gaps: true })),
+    })
+    .map(({ axis, sizes, even, gap, gaps, across, size, place, jitter, extra, zoom, options }) => {
+      const cross = axis === "x" ? "y" : "x";
+      const lowAlong: number[] = [];
+      let at = 0;
+      for (const [i, s] of sizes.entries()) {
+        lowAlong.push(at);
+        at += s + (even ? gap : (gaps[i] ?? gap));
+      }
+      const row = sizes.map((s, i) => {
+        const band = across[i] ?? { low: 0, size: 20 };
+        const box = { [axis]: lowAlong[i] ?? 0, [cross]: band.low, [axis === "x" ? "width" : "height"]: s, [axis === "x" ? "height" : "width"]: band.size };
+        return { ...(box as unknown as Box), id: ids[i] ?? `r${String(i)}` };
+      });
+      // Candidate spots for the moving box's low edge: beyond either end, or centred in a gap.
+      const last = row.at(-1);
+      const first = row[0];
+      const along = (b: Box): [number, number] => (axis === "x" ? [b.x, b.x + b.width] : [b.y, b.y + b.height]);
+      const spots = [
+        last ? along(last)[1] + gap : 0,
+        first ? along(first)[0] - gap - size : 0,
+        ...row.slice(1).map((b, i) => {
+          const prev = row[i];
+          return prev ? (along(prev)[1] + along(b)[0] - size) / 2 : 0;
+        }),
+      ];
+      const spot = (spots[place % spots.length] ?? 0) + (jitter * (options.threshold ?? DEFAULT_THRESHOLD)) / zoom;
+      const band = across[4] ?? across[0] ?? { low: 0, size: 20 };
+      const moving = { [axis]: spot, [cross]: band.low, [axis === "x" ? "width" : "height"]: size, [axis === "x" ? "height" : "width"]: band.size, id: "m" } as unknown as Box;
+      return { moving, references: [...row, ...extra], zoom, options };
+    });
+};
 
 /** A box with no id, for moving sets and unions. */
 export const plainBox = boxArb(coordinate, fc.constant(undefined));

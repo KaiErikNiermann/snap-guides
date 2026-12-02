@@ -50,11 +50,30 @@ export interface Guide {
   readonly ids: readonly string[];
 }
 
+/**
+ * Equal spacing the moving box takes part in, measured along `axis`: for
+ * `axis: "x"` the gaps are horizontal, between boxes side by side. Every
+ * segment in `segments` spans one gap of `length` world units, from the box
+ * before it to the box after it, drawn across the middle of where the two
+ * overlap. `kind` is `"continue"` when the box repeats the gap between the two
+ * boxes beside it, `"center"` when it sits midway between its two neighbours.
+ */
+export interface GapGuide {
+  readonly axis: Axis;
+  readonly kind: "continue" | "center";
+  readonly length: number;
+  readonly segments: readonly (readonly [Vec, Vec])[];
+  /** The reference boxes the gaps run between (those that have an `id`). */
+  readonly ids: readonly string[];
+}
+
 export interface SnapResult {
   /** Add this to the moving boxes' positions to snap them. Zero on an axis that did not snap. */
   readonly offset: Vec;
   /** The alignments the snapped boxes now have, to draw while they move. */
   readonly guides: readonly Guide[];
+  /** The equal gaps the snapped boxes now make, to draw while they move (empty with `gaps: false`). */
+  readonly gaps: readonly GapGuide[];
 }
 
 /** Every distance here is in screen pixels; `snap` divides by the zoom it is given. */
@@ -87,4 +106,11 @@ export interface SnapOptions {
   readonly release?: number;
   /** A new target replaces a held one only when it is this much nearer. Default 2. */
   readonly switchAdvantage?: number;
+  /**
+   * Snap to equal spacing as well as to alignment: continue the gap between
+   * the two boxes nearest on one side, or centre between the nearest box on
+   * each side. Only boxes that overlap the moving box across the axis count.
+   * Default true.
+   */
+  readonly gaps?: boolean;
 }

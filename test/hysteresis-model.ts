@@ -37,7 +37,7 @@ interface Candidate extends Target {
   readonly toY: number;
 }
 
-const DEFAULTS: Required<SnapOptions> = { threshold: 8, centers: true, roles: "any", clusterBreak: 200, release: 1.5, switchAdvantage: 2 };
+const DEFAULTS: Required<SnapOptions> = { threshold: 8, centers: true, roles: "any", clusterBreak: 200, release: 1.5, switchAdvantage: 2, gaps: false };
 
 export class HysteresisModel {
   readonly #o: Required<SnapOptions>;

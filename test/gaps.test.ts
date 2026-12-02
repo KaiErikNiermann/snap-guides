@@ -1,0 +1,173 @@
+/*
+ * Equal-spacing (gap) snapping: worked examples, then the core's laws over
+ * scenes built to reach the gap rules (`gapSceneArb`).
+ */
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { EPSILON, createSnapper, snapBoxes, type Box, type GapGuide } from "../src/core/index.js";
+import { AXES, check, expectSameGuides, gapSceneArb, near, run, shift, summarise } from "./arbitraries.js";
+
+/** A 20 x 20 box at (x, y). */
+const box = (x: number, y: number, id?: string): Box => (id === undefined ? { x, y, width: 20, height: 20 } : { x, y, width: 20, height: 20, id });
+
+/** a and b 10 apart on x: a spans 0-20, b 30-50. */
+const row = [box(0, 0, "a"), box(30, 0, "b")];
+
+describe("gap snapping", () => {
+  it("continues the gap of the two boxes before it", () => {
+    // b ends at 50; the gap is 10, so the moving box snaps to x = 60.
+    const { offset, gaps } = snapBoxes(box(63, 0), row);
+    expect(offset).toEqual({ x: -3, y: 0 });
+    expect(gaps).toEqual([
+      {
+        axis: "x",
+        kind: "continue",
+        length: 10,
+        segments: [
+          [
+            { x: 20, y: 10 },
+            { x: 30, y: 10 },
+          ],
+          [
+            { x: 50, y: 10 },
+            { x: 60, y: 10 },
+          ],
+        ],
+        ids: ["a", "b"],
+      },
+    ]);
+  });
+
+  it("continues the gap of the two boxes after it", () => {
+    const { offset, gaps } = snapBoxes(box(-28, 0), row);
+    expect(offset.x).toBe(-2);
+    expect(gaps.map((g) => [g.kind, g.length])).toEqual([["continue", 10]]);
+  });
+
+  it("centres between its nearest neighbours", () => {
+    // a ends at 20, c starts at 80: 60 of room for a 20 box, 20 on each side.
+    const { offset, gaps } = snapBoxes(box(43, 0), [box(0, 0, "a"), box(80, 0, "c")]);
+    expect(offset.x).toBe(-3);
+    expect(gaps.map((g) => [g.kind, g.length, g.ids])).toEqual([["center", 20, ["a", "c"]]]);
+  });
+
+  it("snaps gaps on y as on x", () => {
+    const column = [box(0, 0, "a"), box(0, 30, "b")];
+    const { offset, gaps } = snapBoxes(box(0, 58), column);
+    expect(offset.y).toBe(2);
+    expect(gaps.map((g) => [g.axis, g.kind, g.length])).toEqual([["y", "continue", 10]]);
+  });
+
+  it("counts only boxes that overlap the moving box across the axis", () => {
+    // The same row, but the moving box is below it: nothing beside it.
+    expect(snapBoxes(box(63, 40), row).gaps).toEqual([]);
+  });
+
+  it("continues the nearest pair, not a gap past a box in between", () => {
+    // a-b is 10 apart and b-c 40; beyond c only the b-c gap of 40 continues.
+    const three = [box(0, 0, "a"), box(30, 0, "b"), box(90, 0, "c")];
+    // Pairing every two boxes would continue a-b's 10 from c and snap 123 to 120.
+    expect(snapBoxes(box(123, 0), three).offset.x).toBe(0);
+    expect(snapBoxes(box(148, 0), three).offset.x).toBe(2);
+  });
+
+  it("lets alignment win a tie with equal spacing", () => {
+    // At x = 60 the moving box both continues the gap and lines its left edge up with d's.
+    const scene = [...row, box(60, 100, "d")];
+    const { offset, guides, gaps } = snapBoxes(box(63, 0), scene);
+    expect(offset.x).toBe(-3);
+    expect(guides.some((g) => g.axis === "x" && g.at === 60)).toBe(true);
+    expect(gaps).toHaveLength(1);
+  });
+
+  it("does nothing with gaps: false", () => {
+    const { offset, gaps } = snapBoxes(box(63, 0), row, { gaps: false });
+    expect(offset).toEqual({ x: 0, y: 0 });
+    expect(gaps).toEqual([]);
+  });
+
+  it("holds a gap snap past the threshold until release times it, like an alignment", () => {
+    const snapper = createSnapper();
+    expect(snapper.snap(box(67, 0), row).offset.x).toBe(-7);
+    // 11 past the target: beyond the threshold of 8, within 1.5 x 8.
+    expect(snapper.snap(box(71, 0), row).offset.x).toBe(-11);
+    expect(snapper.snap(box(73, 0), row).offset.x).toBe(0);
+  });
+});
+
+/** Gap guides in a form that does not depend on the order they or their ids come in. */
+const gapKeys = (gaps: readonly GapGuide[]): string[] =>
+  gaps.map((g) => `${g.axis}|${g.kind}|${g.ids.toSorted((a, b) => a.localeCompare(b)).join(",")}`).toSorted((a, b) => a.localeCompare(b));
+
+describe("gap snapping laws", () => {
+  it("is idempotent: snapping the snapped box again moves it no further and keeps its gaps", () => {
+    check(
+      fc.property(gapSceneArb(), (scene) => {
+        const first = run(scene);
+        const again = run({ ...scene, moving: shift(scene.moving, first.offset) });
+        expect(Math.abs(again.offset.x)).toBeLessThanOrEqual(1e-9);
+        expect(Math.abs(again.offset.y)).toBeLessThanOrEqual(1e-9);
+        expect(gapKeys(again.gaps)).toEqual(gapKeys(first.gaps));
+      }),
+    );
+  });
+
+  it("gives the same offset, guides and gaps whatever the order of the references", () => {
+    check(
+      fc.property(
+        gapSceneArb().chain((scene) => fc.shuffledSubarray([...scene.references], { minLength: scene.references.length }).map((perm) => ({ scene, perm }))),
+        ({ scene, perm }) => {
+          const a = run(scene);
+          const b = run({ ...scene, references: perm });
+          expect(b.offset).toEqual(a.offset);
+          expectSameGuides(summarise(b.guides), summarise(a.guides));
+          expect(gapKeys(b.gaps)).toEqual(gapKeys(a.gaps));
+        },
+      ),
+    );
+  });
+
+  it("moves each axis by at most threshold / zoom", () => {
+    check(
+      fc.property(gapSceneArb(), (scene) => {
+        const { offset } = run(scene);
+        const limit = (scene.options.threshold ?? 8) / scene.zoom + EPSILON / scene.zoom;
+        for (const axis of AXES) expect(Math.abs(offset[axis])).toBeLessThanOrEqual(limit);
+      }),
+    );
+  });
+
+  it("draws a guide or a gap on every axis it snapped", () => {
+    check(
+      fc.property(gapSceneArb(), (scene) => {
+        const { offset, guides, gaps } = run(scene);
+        for (const axis of AXES) if (offset[axis] !== 0) expect(guides.some((g) => g.axis === axis) || gaps.some((g) => g.axis === axis)).toBe(true);
+      }),
+    );
+  });
+
+  it("draws every gap of a guide at its length, along its axis, low end first", () => {
+    check(
+      fc.property(gapSceneArb(), (scene) => {
+        const tol = (4 * EPSILON) / scene.zoom;
+        for (const g of run(scene).gaps) {
+          expect(g.length).toBeGreaterThan(0);
+          const across = g.axis === "x" ? "y" : "x";
+          for (const [from, to] of g.segments) {
+            expect(near(to[g.axis] - from[g.axis], g.length, tol)).toBe(true);
+            expect(from[across]).toBe(to[across]);
+          }
+        }
+      }),
+    );
+  });
+
+  it("names only reference boxes in a gap", () => {
+    check(
+      fc.property(gapSceneArb(), (scene) => {
+        const ids = new Set(scene.references.map((r) => r.id));
+        for (const g of run(scene).gaps) for (const id of g.ids) expect(ids.has(id)).toBe(true);
+      }),
+    );
+  });
+});

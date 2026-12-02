@@ -12,6 +12,7 @@
  * filter, hysteresis for a held snap, and dropping a centre guide that edge
  * guides on both sides already explain.
  */
+import { gapGuides, gapTargets, type GapTarget } from "./gaps.js";
 import type { Axis, Box, Guide, Role, SnapOptions, SnapPoint, SnapResult, Vec } from "./types.js";
 
 /**
@@ -28,9 +29,13 @@ const DEFAULTS = {
   clusterBreak: 200,
   release: 1.5,
   switchAdvantage: 2,
+  gaps: true,
 } as const satisfies Required<SnapOptions>;
 
 const AXES = ["x", "y"] as const satisfies readonly Axis[];
+
+/** Rounds of solving from the neighbours at the snapped position before gaps are given up (see `snap`). */
+const GAP_ROUNDS = 4;
 
 /** Rounds away float noise at 1e-6 world units (kept for callers; the core compares in screen pixels). */
 export const roundCoordinate = (value: number): number => Math.round(value * 1e6) / 1e6;
@@ -80,6 +85,8 @@ interface Candidate {
   readonly to: SnapPoint;
   readonly offset: number;
   readonly distance: number;
+  /** An equal-spacing target rather than a reference point. */
+  readonly gap?: true;
 }
 
 /** Pairs of points (like-role only with `sameRole`) whose offset on `axis` is within `reach`. */
@@ -116,6 +123,8 @@ const nearestCluster = (candidates: readonly Candidate[], gap: number): Candidat
  */
 const byPreference = (a: Candidate, b: Candidate): number =>
   Math.abs(a.offset) - Math.abs(b.offset) ||
+  // On a tie, alignment wins over equal spacing, as in Excalidraw and Graphite.
+  (a.gap ? 1 : 0) - (b.gap ? 1 : 0) ||
   a.distance - b.distance ||
   a.to.x - b.to.x ||
   a.to.y - b.to.y ||
@@ -126,6 +135,18 @@ const best = (candidates: readonly Candidate[]): Candidate | undefined => {
   let winner: Candidate | undefined;
   for (const c of candidates) if (!winner || byPreference(c, winner) < 0) winner = c;
   return winner;
+};
+
+/** `boxPoints` indices of the corner on a box's low and high edge along each axis. */
+const EDGE_POINT = { x: { low: 0, high: 1 }, y: { low: 0, high: 2 } } as const;
+
+/** A gap target as a candidate: the moving edge's corner to the target coordinate. */
+const gapCandidate = (points: readonly SnapPoint[], t: GapTarget): Candidate[] => {
+  const index = EDGE_POINT[t.axis][t.edge];
+  const from = points[index];
+  if (!from) return [];
+  const to: SnapPoint = { ...from, [t.axis]: t.at, role: "edge" };
+  return [{ index, from, to, offset: t.at - from[t.axis], distance: t.distance, gap: true }];
 };
 
 const isBox = (value: Box | readonly Box[]): value is Box => "width" in value;
@@ -201,6 +222,7 @@ interface Held {
   readonly index: number;
   readonly at: number;
   readonly role: Role;
+  readonly gap: boolean;
 }
 
 export interface Snapper {
@@ -226,22 +248,31 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
   const none = { x: undefined, y: undefined } as const;
   let held: Record<Axis, Held | undefined> = none;
 
-  const offsetOn = (axis: Axis, points: readonly SnapPoint[], references: readonly SnapPoint[], scale: number): number | null => {
+  const offsetOn = (
+    axis: Axis,
+    points: readonly SnapPoint[],
+    references: readonly SnapPoint[],
+    gaps: readonly Candidate[],
+    scale: number,
+  ): number | null => {
     const tolerance = EPSILON / scale;
     const reach = opts.threshold / scale + tolerance;
-    const candidates = collect(points, references, axis, reach, sameRole);
+    const candidates = [...collect(points, references, axis, reach, sameRole), ...gaps.filter((c) => Math.abs(c.offset) <= reach)];
     // An axis already exactly aligned stays put (snapping is idempotent);
     // otherwise the nearest cluster's smallest offset wins.
     const aligned = candidates.filter((c) => Math.abs(c.offset) <= tolerance);
     const pick = best(aligned.length > 0 ? aligned : nearestCluster(candidates, opts.clusterBreak / scale));
-    const fresh = pick ? { offset: pick.offset, held: { index: pick.index, at: pick.to[axis], role: pick.to.role } } : null;
+    const fresh = pick ? { offset: pick.offset, held: { index: pick.index, at: pick.to[axis], role: pick.to.role, gap: pick.gap === true } } : null;
 
     // Keep the held target while it is within the release distance and still
     // there, unless a fresh one is nearer by a clear margin.
     const previous = held[axis];
     const from = previous ? points[previous.index] : undefined;
     const stillThere =
-      previous && references.some((r) => r.role === previous.role && Math.abs(r[axis] - previous.at) <= tolerance);
+      previous &&
+      (previous.gap
+        ? gaps.some((c) => c.index === previous.index && Math.abs(c.to[axis] - previous.at) <= tolerance)
+        : references.some((r) => r.role === previous.role && Math.abs(r[axis] - previous.at) <= tolerance));
     if (previous && from && stillThere) {
       const kept = previous.at - from[axis];
       const beaten = fresh && Math.abs(fresh.offset) + opts.switchAdvantage / scale < Math.abs(kept) - tolerance;
@@ -262,16 +293,40 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
       if (movingBoxes.some((b) => !isFiniteBox(b))) throw new RangeError("snap-guides: a moving box has a non-finite coordinate or size");
       const box = unionBox(movingBoxes);
       const movingIds = new Set(movingBoxes.map((b) => b.id).filter((id) => id !== undefined));
-      const targets = references
-        .filter((r) => isFiniteBox(r) && (r.id === undefined || !movingIds.has(r.id)))
-        .flatMap((r) => boxPoints(r, opts.centers));
+      const others = references.filter((r) => isFiniteBox(r) && (r.id === undefined || !movingIds.has(r.id))).map((r) => normalize(r));
+      const targets = others.flatMap((r) => boxPoints(r, opts.centers));
       const points = boxPoints(box, opts.centers);
-      const offset = {
-        x: offsetOn("x", points, targets, zoom) ?? 0,
-        y: offsetOn("y", points, targets, zoom) ?? 0,
+      const tolerance = EPSILON / zoom;
+      // Gap targets come from the boxes beside the moving one, and which
+      // boxes those are depends on where it ends up, on both axes. So the
+      // offset is solved again from the neighbours at the snapped position
+      // until it stops changing: then snapping the result again finds the
+      // same neighbours and every axis already exact (idempotence). A scene
+      // that has not settled after a few rounds snaps by alignment alone.
+      const before = held;
+      const solve = (withGaps: boolean, at: Box): Vec => {
+        held = before;
+        const gapsOn = (axis: Axis): Candidate[] =>
+          withGaps ? gapTargets(at, others, axis, tolerance).flatMap((t) => gapCandidate(points, t)) : [];
+        return {
+          x: offsetOn("x", points, targets, gapsOn("x"), zoom) ?? 0,
+          y: offsetOn("y", points, targets, gapsOn("y"), zoom) ?? 0,
+        };
       };
-      const snapped = boxPoints(translate(box, offset), opts.centers);
-      return { offset, guides: buildGuides(snapped, targets, opts.clusterBreak / zoom, sameRole, EPSILON / zoom) };
+      let offset: Vec = { x: 0, y: 0 };
+      for (let round = 0; ; round++) {
+        const withGaps = opts.gaps && round < GAP_ROUNDS;
+        const next = solve(withGaps, translate(box, offset));
+        const settled = next.x === offset.x && next.y === offset.y;
+        offset = next;
+        if (!withGaps || settled) break;
+      }
+      const moved = translate(box, offset);
+      return {
+        offset,
+        guides: buildGuides(boxPoints(moved, opts.centers), targets, opts.clusterBreak / zoom, sameRole, tolerance),
+        gaps: opts.gaps ? gapGuides(moved, others, tolerance) : [],
+      };
     },
     reset: () => {
       held = none;

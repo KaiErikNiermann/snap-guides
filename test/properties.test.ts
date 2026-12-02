@@ -80,12 +80,12 @@ describe("snapBoxes laws", () => {
     );
   });
 
-  it("draws a guide on every axis it snapped", () => {
+  it("draws a guide or a gap on every axis it snapped", () => {
     check(
       fc.property(sceneArb(), (scene) => {
-        const { offset, guides } = run(scene);
+        const { offset, guides, gaps } = run(scene);
         for (const axis of AXES) {
-          if (offset[axis] !== 0) expect(guides.some((g) => g.axis === axis)).toBe(true);
+          if (offset[axis] !== 0) expect(guides.some((g) => g.axis === axis) || gaps.some((g) => g.axis === axis)).toBe(true);
         }
       }),
     );
@@ -156,7 +156,7 @@ describe("snapBoxes laws", () => {
   it("returns no offset and no guides with no references", () => {
     check(
       fc.property(plainBox, optionsArb, zoomArb, (moving, options, zoom) => {
-        expect(snapBoxes(moving, [], { ...options, zoom })).toEqual({ offset: { x: 0, y: 0 }, guides: [] });
+        expect(snapBoxes(moving, [], { ...options, zoom })).toEqual({ offset: { x: 0, y: 0 }, guides: [], gaps: [] });
       }),
     );
   });
@@ -196,8 +196,10 @@ describe("createSnapper hysteresis", () => {
   it("matches the reference model of the documented hysteresis while references come and go and the zoom changes", () => {
     check(
       fc.property(changingDragArb, ({ drag, scene }) => {
-        const snapper = createSnapper(drag.options);
-        const model = new HysteresisModel(drag.options, "line");
+        // The model covers alignment only.
+        const options = { ...drag.options, gaps: false };
+        const snapper = createSnapper(options);
+        const model = new HysteresisModel(options, "line");
         for (const [i, box] of positions(drag).entries()) {
           const present = presentAt(drag.references, scene[i]);
           const zoom = scene[i]?.zoom ?? drag.zoom;
