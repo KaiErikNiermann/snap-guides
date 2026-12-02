@@ -1,0 +1,111 @@
+name: CI
+
+# One workflow, one job per kind of check. The changes job decides which of
+# the expensive jobs a push or pull request can affect; skipped jobs still
+# report, so required checks never wait. Manual runs and the first push of a
+# branch run everything.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      lib: ${{ steps.filter.outputs.lib }}
+      docs: ${{ steps.filter.outputs.docs }}
+      # Job conditions cannot read env, so the run-everything case is an output.
+      all: ${{ github.event_name == 'workflow_dispatch' || github.event.before == '0000000000000000000000000000000000000000' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'tsconfig.json'
+              - 'Justfile'
+              - '.github/workflows/ci.yml'
+            lib:
+              - *shared
+              - 'src/**'
+              - 'test/**'
+              - 'examples/**'
+              - 'fuzz/**'
+              - 'vitest.config.*'
+              - 'svelte.config.*'
+            docs:
+              - *shared
+              - 'docs/**'
+              - 'src/**'
+              - 'examples/**'
+
+  # Seconds over the whole repository, so it is not filtered.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: extractions/setup-just@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pipx install poetry && cd docs/.lint && poetry install --no-root
+      - run: just lint
+      - run: just semgrep
+      - run: just semgrep-test
+      - run: just dup
+
+  lib:
+    needs: changes
+    if: needs.changes.outputs.lib == 'true' || needs.changes.outputs.all == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: extractions/setup-just@v4
+      - run: pnpm install --frozen-lockfile
+      - run: just typecheck
+      - run: just test
+      - run: just build
+
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true' || needs.changes.outputs.all == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: extractions/setup-just@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pipx install poetry && cd docs/.lint && poetry install --no-root
+      # Built under the base path Pages serves it from, so a link that only
+      # breaks outside the domain root fails here.
+      - run: just docs-check
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}
