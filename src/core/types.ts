@@ -7,7 +7,13 @@ export interface Vec {
 /**
  * An axis-aligned box: `x`/`y` is its top-left corner. `id` names it in the
  * guides it takes part in, so a caller can highlight the boxes a guide passes
- * through.
+ * through, and keeps a moving box from snapping to itself.
+ *
+ * It is the rectangle that should line up: for a DOM element, its border box
+ * (borders included, outlines and shadows not). A negative width or height
+ * spans from `x + width` to `x`. Coordinates are compared to 1e-6 screen
+ * pixels, which holds while they stay within about 1e9 screen pixels of the
+ * origin.
  */
 export interface Box {
   readonly x: number;
@@ -73,7 +79,10 @@ export interface SnapOptions {
   readonly clusterBreak?: number;
   /**
    * A held snap is let go only past `release` times the threshold, so it does
-   * not flicker at the edge of its reach. Default 1.5. 1 turns it off.
+   * not flicker at the edge of its reach. Default 1.5. 1 removes the extra
+   * reach; a held target is still kept while it is in reach, even when the
+   * nearest-cluster rule would now pass it over, and while any reference
+   * point of its role stays on its line.
    */
   readonly release?: number;
   /** A new target replaces a held one only when it is this much nearer. Default 2. */
