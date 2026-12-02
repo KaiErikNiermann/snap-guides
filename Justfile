@@ -6,9 +6,10 @@ default:
 
 # --- Development setup ---
 
-# Install dependencies (frozen lockfile)
+# Install dependencies (frozen lockfile) and the docs lint venv (semgrep)
 install:
     pnpm install --frozen-lockfile
+    cd docs/.lint && poetry install
 
 # --- Library ---
 
