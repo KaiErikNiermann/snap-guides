@@ -13,8 +13,7 @@ export interface ApiMember {
   readonly default?: string;
 }
 
-export type ApiEntryKind =
-  'function' | 'const' | 'interface' | 'type' | 'component';
+type ApiEntryKind = 'function' | 'const' | 'interface' | 'type' | 'component';
 
 export interface ApiEntry {
   readonly kind: ApiEntryKind;

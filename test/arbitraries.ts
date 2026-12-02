@@ -10,7 +10,7 @@ import { snapBoxes, type Box, type Guide, type SnapOptions, type SnapResult, typ
 
 const NUM_RUNS = Number(process.env["SNAP_PROPERTY_RUNS"] ?? "200");
 const SEED_ENV = process.env["SNAP_PROPERTY_SEED"];
-export const SEED = SEED_ENV === undefined ? 42 : Number(SEED_ENV);
+const SEED = SEED_ENV === undefined ? 42 : Number(SEED_ENV);
 
 /** Runs a property with the shared run count and seed, printing the seed so a failure can be replayed. */
 export const check = <Ts extends [unknown, ...unknown[]]>(property: fc.IProperty<Ts>, runs = NUM_RUNS): void => {
@@ -46,7 +46,7 @@ const size = (coord: (span: number) => fc.Arbitrary<number>): fc.Arbitrary<numbe
 
 const ids = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
 
-export const boxArb = (coord: (span: number) => fc.Arbitrary<number>, id: fc.Arbitrary<string | undefined>): fc.Arbitrary<Box> =>
+const boxArb = (coord: (span: number) => fc.Arbitrary<number>, id: fc.Arbitrary<string | undefined>): fc.Arbitrary<Box> =>
   fc
     .record({ x: coord(300), y: coord(300), width: size(coord), height: size(coord), id })
     .map(({ id: name, ...rest }) => (name === undefined ? rest : { ...rest, id: name }));

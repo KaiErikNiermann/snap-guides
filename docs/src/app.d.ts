@@ -16,4 +16,6 @@ declare module '*?highlight' {
   export default html;
 }
 
+// Makes this file a module, which `declare global` above requires.
+// oxlint-disable-next-line unicorn/require-module-specifiers
 export {};

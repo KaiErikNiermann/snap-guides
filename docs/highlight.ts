@@ -47,7 +47,7 @@ const isLanguage = (name: string): name is Language =>
   name === 'text' || (LANGUAGES as readonly string[]).includes(name);
 
 /** The shiki language for a fence's info string, `text` when unknown. */
-export function languageOf(name: string | null | undefined): Language {
+function languageOf(name: string | null | undefined): Language {
   const key = name?.toLowerCase() ?? '';
   const resolved = ALIASES[key] ?? key;
   return isLanguage(resolved) ? resolved : 'text';

@@ -23,7 +23,7 @@ const typeArguments = (args: readonly SomeType[] | undefined): string =>
   args?.length ? `<${args.map((arg) => typeText(arg)).join(', ')}>` : '';
 
 /** One parameter: `name?: Type` or `...name: Type[]`. */
-export function parameterText(parameter: JSONOutput.ParameterReflection) {
+function parameterText(parameter: JSONOutput.ParameterReflection) {
   const rest = parameter.flags.isRest ? '...' : '';
   const optional =
     parameter.flags.isOptional || parameter.defaultValue !== undefined
