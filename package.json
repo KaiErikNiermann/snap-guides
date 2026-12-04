@@ -13,6 +13,9 @@
     "url": "https://github.com/KaiErikNiermann/snap-guides/issues"
   },
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "exports": {
     ".": {
       "types": "./dist/core/index.d.ts",
@@ -40,6 +43,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "pnpm lint && pnpm check && pnpm test && pnpm build",
+    "prepublishOnly": "pnpm build",
     "prepare": "husky"
   },
   "peerDependencies": {
