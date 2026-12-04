@@ -11,16 +11,7 @@ import type {ApiReference} from '../api.ts';
 import {NAV, type NavPage} from '../nav.ts';
 import type {SearchEntry} from '../search/entries.ts';
 import {apiReference} from './api.ts';
-
-/** Every Markdown page's source, keyed by its file path under /src/routes. */
-const SOURCES = import.meta.glob<string>('/src/routes/**/+page.md', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-});
-
-const sourceFor = (path: string): string | undefined =>
-  SOURCES[`/src/routes${path === '/' ? '' : path}/+page.md`];
+import {sourceFor} from './sources.ts';
 
 /** The text a run of inline tokens renders as, markup removed. */
 function plainText(tokens: readonly Token[]): string {
