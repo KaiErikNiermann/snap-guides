@@ -1,5 +1,7 @@
 # snap-guides
 
+[![npm](https://img.shields.io/npm/v/@appulsauce/snap-guides)](https://www.npmjs.com/package/@appulsauce/snap-guides) [![CI](https://github.com/KaiErikNiermann/snap-guides/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KaiErikNiermann/snap-guides/actions/workflows/ci.yml) [![docs](https://img.shields.io/badge/docs-online-blue)](https://kaierikniermann.github.io/snap-guides/)
+
 Alignment snapping with guide lines for node editors and canvases, as in Excalidraw, Figma or PowerPoint: drag a box near another and its edges or centre lock onto the other's, with a line showing what it lined up with.
 
 The core works on plain boxes and has no framework or DOM dependency. An adapter for [Svelte Flow](https://svelteflow.dev) (xyflow) feeds it the dragged nodes and draws the guides on the canvas.
