@@ -15,6 +15,13 @@ on:
       tag:
         description: Tag to publish, e.g. v0.1.0
         required: true
+      validate:
+        description: >-
+          Call npm publish even when the version is already on npm, to
+          validate a new trusted publisher (npm logs in over OIDC before it
+          rejects the duplicate)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,6 +39,7 @@ jobs:
       id-token: write
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      VALIDATE: ${{ inputs.validate || false }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -66,14 +74,30 @@ jobs:
       # prepublishOnly builds dist/ and runs publint.
       # npm, not pnpm, publishes: it is npm that speaks OIDC to the registry.
       - name: Publish
+        # An explicit bash adds -o pipefail, so npm's status survives the tee.
+        shell: bash
         run: |
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
           # npm never accepts a version twice; a rerun or a version published
-          # by hand is a no-op rather than a failure.
+          # by hand is a no-op rather than a failure, unless validating.
           if npm view "$name@$version" version >/dev/null 2>&1; then
-            echo "::notice::$name@$version is already on npm; nothing to publish"
-            exit 0
+            if [ "$VALIDATE" != "true" ]; then
+              echo "::notice::$name@$version is already on npm; nothing to publish"
+              exit 0
+            fi
+            # Validating a trusted publisher: npm completes the OIDC login,
+            # then rejects the duplicate. Only that rejection counts as success.
+            if npm publish 2>&1 | tee publish.log; then
+              echo "::error::npm accepted $name@$version although npm view served it"
+              exit 1
+            fi
+            if grep -q 'cannot publish over the previously published versions' publish.log; then
+              echo "::notice::OIDC login done and the duplicate rejected; check the trusted publisher on npmjs shows validated"
+              exit 0
+            fi
+            echo "::error::npm publish failed for a reason other than the duplicate version"
+            exit 1
           fi
           if [[ "$version" == *-* ]]; then
             npm publish --tag next
