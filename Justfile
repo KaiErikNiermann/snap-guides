@@ -1,5 +1,11 @@
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
+# The repository on GitHub, named so gh never has to guess it.
+repo := "KaiErikNiermann/snap-guides"
+
+# The package name on npm, for watch-release.
+package := "@appulsauce/snap-guides"
+
 # List recipes
 default:
     @just --list
@@ -126,3 +132,150 @@ fuzz-dom limit="5m" query="sizing=border&border=1&frac=1":
 
 # Everything the pre-push hook and CI run: lint, rules, duplication, unused code, types, tests, build, docs
 check: lint semgrep semgrep-test dup unused typecheck test build docs-check
+
+# --- Versioning ---
+
+# Show the current version
+version:
+    @just _version
+
+# Internal: print the version from its source of truth
+_version:
+    @node -p "require('./package.json').version"
+
+# Internal: write the version everywhere it lives (only package.json today)
+_sync-versions version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version="{{ version }}"
+    npm version "$version" --no-git-tag-version --allow-same-version >/dev/null
+    echo "Synced every version to $version"
+
+# Internal: strip an optional leading 'v' and validate X.Y.Z[-pre] (prints it)
+_normalize-version version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    v="{{ version }}"
+    v="${v#v}"
+    if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+      echo "error: invalid version '{{ version }}', expected X.Y.Z (a leading v is allowed)" >&2
+      exit 1
+    fi
+    printf '%s' "$v"
+
+# Internal: the next version for a bump kind (major | minor | patch)
+_bumped kind:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    IFS='.' read -r major minor patch <<< "$(just _version | cut -d- -f1)"
+    case "{{ kind }}" in
+      major) echo "$((major + 1)).0.0" ;;
+      minor) echo "$major.$((minor + 1)).0" ;;
+      patch) echo "$major.$minor.$((patch + 1))" ;;
+      *) echo "error: bump kind must be major, minor or patch, not '{{ kind }}'" >&2; exit 1 ;;
+    esac
+
+# --- Release ---
+
+# Bump (major | minor | patch), check, commit, tag, push; then `just gh-release NOTES.md`
+release kind="patch":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just _clean-tree
+    just _release "$(just _bumped {{ kind }})"
+
+# Release an exact version (same steps as `release`)
+release-version version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just _clean-tree
+    just _release "$(just _normalize-version {{ version }})"
+
+# Internal: sync, check, commit, tag and push. On a failed check the bump stays in
+# place: fix it and re-run `just _release X.Y.Z`, or `git checkout -- .` to drop it.
+_release version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version="{{ version }}"
+    just _sync-versions "$version"
+    just check
+    # _clean-tree ran first, so the version sync is the only tracked change.
+    git add -u
+    git commit -m "chore(release): $version"
+    git tag "v$version"
+    git push
+    git push origin "v$version"
+    echo "Tagged and pushed v$version. Next: just gh-release NOTES.md, then just watch-release"
+
+# Internal: refuse to release from a tree with uncommitted changes
+_clean-tree:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+      echo "error: commit or stash your changes first; a release commit holds only the version." >&2
+      exit 1
+    fi
+
+# Create the GitHub release for the current version; notes from a file, else a draft
+gh-release notes="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tag="v$(just _version)"
+    if [ -n "{{ notes }}" ]; then
+      gh release create "$tag" -R {{ repo }} --title "$tag" --notes-file "{{ notes }}"
+    else
+      gh release create "$tag" -R {{ repo }} --title "$tag" --notes "" --draft
+      echo "Created $tag as a draft: write its notes on GitHub, then publish it."
+    fi
+
+# Watch a release go out: the publish run for the tag, then the registry serving it
+watch-release tag="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tag="{{ tag }}"
+    tag="${tag:-v$(just _version)}"
+    version="${tag#v}"
+    # The run is found by its tag, never as "the latest run": other pushes share the list.
+    run=""
+    for _ in $(seq 1 30); do
+      run=$(gh run list -R {{ repo }} --workflow publish.yml --branch "$tag" -L 1 --json databaseId --jq '.[0].databaseId // empty')
+      [ -n "$run" ] && break
+      sleep 10
+    done
+    if [ -z "$run" ]; then echo "error: no publish run for $tag after 5 minutes" >&2; exit 1; fi
+    gh run watch "$run" -R {{ repo }} --exit-status --interval 30
+    for _ in $(seq 1 30); do
+      if [ "$(npm view "{{ package }}@$version" version 2>/dev/null)" = "$version" ]; then
+        echo "The registry serves {{ package }}@$version"
+        exit 0
+      fi
+      sleep 10
+    done
+    echo "error: the publish run passed but the registry does not serve $version after 5 minutes" >&2
+    exit 1
+
+# --- Publishing ---
+
+# Run the publish workflow at an existing tag (default: the current version)
+publish tag="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tag="{{ tag }}"
+    tag="${tag:-v$(just _version)}"
+    gh workflow run publish.yml -R {{ repo }} -f tag="$tag"
+    echo "Started the publish workflow at $tag: just watch-release $tag"
+
+# Show what would be published (builds via prepublishOnly; uploads nothing)
+publish-dry:
+    pnpm publish --dry-run --no-git-checks
+
+# Publish from this machine instead of CI (the first version, before trusted publishing exists)
+publish-local:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version=$(just _version)
+    if [[ "$version" == *-* ]]; then
+      pnpm publish --tag next
+    else
+      pnpm publish
+    fi
