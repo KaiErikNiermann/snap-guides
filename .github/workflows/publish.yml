@@ -36,7 +36,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
-      - uses: pnpm/action-setup@v6
+      # Pinned by SHA: this job can mint npm publish credentials, so a moved
+      # tag on a third-party action must not reach it.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
         with:
           node-version: 26
