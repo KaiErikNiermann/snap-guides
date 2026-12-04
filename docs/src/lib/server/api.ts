@@ -41,16 +41,25 @@ const markdown = (text: string | undefined): string =>
 const commentText = (comment: JSONOutput.Comment | undefined): string =>
   (comment?.summary ?? []).map((part) => part.text).join('');
 
-/** A TypeDoc comment as HTML: its summary, then any `@example` blocks. */
-function commentHtml(comment: JSONOutput.Comment | undefined): string {
+/** Markdown as both fields an entry carries: rendered and as written. */
+const prose = (source: string) => ({
+  description: markdown(source),
+  descriptionSource: source,
+});
+
+/** A TypeDoc comment's summary, then any `@example` blocks, as prose. */
+function commentProse(comment: JSONOutput.Comment | undefined) {
   const examples = (comment?.blockTags ?? [])
     .filter((tag) => tag.tag === '@example')
     .map((tag) => tag.content.map((part) => part.text).join(''));
-  return markdown([commentText(comment), ...examples].join('\n\n'));
+  return prose([commentText(comment), ...examples].join('\n\n'));
 }
 
-const code = async (source: string) =>
-  highlight(source, 'ts', {meta: 'notwoslash', copy: false});
+/** A signature as both fields an entry carries: highlighted and plain. */
+const code = async (source: string) => ({
+  signature: await highlight(source, 'ts', {meta: 'notwoslash', copy: false}),
+  signatureSource: source,
+});
 
 /** The import specifier a TypeDoc module is published under. */
 const SPECIFIERS: Readonly<Record<string, string>> = {
@@ -73,8 +82,8 @@ async function interfaceMembers(
       return {
         name: child.name,
         anchor: anchorFor(`${declaration.name}-`, child.name),
-        signature: await code(`${readonly}${child.name}${optional}: ${type}`),
-        description: commentHtml(child.comment),
+        ...(await code(`${readonly}${child.name}${optional}: ${type}`)),
+        ...commentProse(child.comment),
       };
     })
   );
@@ -95,10 +104,8 @@ async function entry(
       return {
         ...base,
         kind: 'function',
-        signature: await code(
-          `function ${name}${signatureText(signature, ': ')}`
-        ),
-        description: commentHtml(signature.comment),
+        ...(await code(`function ${name}${signatureText(signature, ': ')}`)),
+        ...commentProse(signature.comment),
         members: [],
       };
     }
@@ -107,8 +114,8 @@ async function entry(
       return {
         ...base,
         kind: 'const',
-        signature: await code(`const ${name}: ${type}`),
-        description: commentHtml(declaration.comment),
+        ...(await code(`const ${name}: ${type}`)),
+        ...commentProse(declaration.comment),
         members: [],
       };
     }
@@ -121,8 +128,8 @@ async function entry(
       return {
         ...base,
         kind: 'interface',
-        signature: await code(`interface ${name}${generics}`),
-        description: commentHtml(declaration.comment),
+        ...(await code(`interface ${name}${generics}`)),
+        ...commentProse(declaration.comment),
         members: await interfaceMembers(declaration),
       };
     }
@@ -131,8 +138,8 @@ async function entry(
       return {
         ...base,
         kind: 'type',
-        signature: await code(`type ${name} = ${type}`),
-        description: commentHtml(declaration.comment),
+        ...(await code(`type ${name} = ${type}`)),
+        ...commentProse(declaration.comment),
         members: [],
       };
     }
@@ -164,8 +171,8 @@ async function componentEntry(): Promise<ApiEntry> {
     kind: 'component',
     source:
       'https://github.com/KaiErikNiermann/snap-guides/blob/main/src/xyflow-svelte/SnapGuides.svelte',
-    signature: await code(`<SnapGuides\n  ${body}\n/>`),
-    description: markdown(
+    ...(await code(`<SnapGuides\n  ${body}\n/>`)),
+    ...prose(
       description
         .split('\n')
         .map((line) => line.trim())

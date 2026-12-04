@@ -9,7 +9,11 @@ export interface ApiMember {
   readonly anchor: string;
   /** Highlighted TypeScript, empty when the member has no type of its own. */
   readonly signature: string;
+  /** The same signature as plain text, for the llms.txt files. */
+  readonly signatureSource: string;
   readonly description: string;
+  /** The description's Markdown, before it was rendered. */
+  readonly descriptionSource: string;
   readonly default?: string;
 }
 
@@ -20,7 +24,11 @@ export interface ApiEntry {
   readonly name: string;
   readonly anchor: string;
   readonly signature: string;
+  /** The same signature as plain text, for the llms.txt files. */
+  readonly signatureSource: string;
   readonly description: string;
+  /** The description's Markdown, before it was rendered. */
+  readonly descriptionSource: string;
   /** Link to the declaration on GitHub. */
   readonly source: string;
   /** An interface's properties; empty otherwise. */
