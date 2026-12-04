@@ -265,6 +265,15 @@ publish tag="":
     gh workflow run publish.yml -R {{ repo }} -f tag="$tag"
     echo "Started the publish workflow at $tag: just watch-release $tag"
 
+# Validate a new npm trusted publisher: the workflow logs in over OIDC for a published tag, npm rejects the duplicate
+validate-publisher tag="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tag="{{ tag }}"
+    tag="${tag:-v$(just _version)}"
+    gh workflow run publish.yml -R {{ repo }} -f tag="$tag" -f validate=true
+    echo "Started the validating publish run for $tag; then check the package's Settings tab on npmjs"
+
 # Show what would be published (builds via prepublishOnly; uploads nothing)
 publish-dry:
     pnpm publish --dry-run --no-git-checks
