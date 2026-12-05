@@ -14,9 +14,9 @@ The core works on plain boxes and has no framework or DOM dependency. An adapter
 - A snap holds until the pointer is 1.5 times the threshold away, and a new target takes over only when it is clearly nearer, so the box does not flicker between targets.
 - Guides run across every box that shares the coordinate, with a cross on each aligned point; a centre guide that edge guides on both sides already explain is left out.
 - Snaps to equal spacing too (`gaps`, on by default): a box repeats the gap between the two boxes nearest to it on one side, or sits midway between its nearest box on each side. Boxes that overlap or nest count as one, and a run of equal gaps is drawn whole.
-- Snaps while resizing (`snapper.resize`): only the dragged edges move, to other boxes' edges and centres or to equal spacing, and never past the opposite edge.
+- Snaps while resizing (`snapper.resize`, and `useNodeResizeSnap` for Svelte Flow's `NodeResizer`): only the dragged edges move, to other boxes' edges and centres or to equal spacing, and never past the opposite edge.
 
-Not yet: rotated boxes, and resize snapping in the Svelte Flow adapter.
+Not yet: rotated boxes.
 
 The documentation is at https://kaierikniermann.github.io/snap-guides/, and also as plain text for language models: [llms.txt](https://kaierikniermann.github.io/snap-guides/llms.txt), an index of the pages, and [llms-full.txt](https://kaierikniermann.github.io/snap-guides/llms-full.txt), every page and the API reference in one file.
 
