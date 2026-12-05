@@ -1,5 +1,5 @@
 /*
- * Snapping for dragged Svelte Flow nodes, built on the core snapper.
+ * Snapping for dragged Svelte Flow nodes, built on the shared drag gesture.
  *
  * xyflow recomputes a dragged node's position from the pointer on every move
  * and queues it as a change; `onnodedrag` runs after that, so a snapped
@@ -19,8 +19,8 @@ import {
   type NodeTargetEventWithPointer,
   type XYPosition,
 } from "@xyflow/svelte";
-import { nodeSize, referenceBoxes } from "./boxes.js";
-import { createSnapper, type Box, type GapGuide, type Guide, type SnapOptions, type Vec } from "../core/index.js";
+import type { Box, GapGuide, Guide, SnapOptions, Vec } from "../core/index.js";
+import { createDragGesture, nodeSize, xyflowParentOrigin, xyflowReferences } from "../flow/index.js";
 
 type DragEvent = MouseEvent | TouchEvent;
 
@@ -54,22 +54,21 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
   // replaced when <SvelteFlow> mounts; a plain call here would keep the empty
   // placeholder. Deriving it re-reads the current one, as useSvelteFlow does.
   const store = $derived(useSvelteFlowStore<NodeType>());
-  const snapper = createSnapper(options);
   const snapTo = options.snapTo ?? (() => true);
-  const suspend = options.suspend ?? ((event: DragEvent) => event.altKey);
 
   let guides = $state.raw<readonly Guide[]>([]);
   let gaps = $state.raw<readonly GapGuide[]>([]);
-  /** The offset the last drag frame applied, re-applied when the drag ends. */
-  let last: Vec = ZERO;
+  const gesture = createDragGesture<DragEvent>(options, (state) => {
+    guides = state.guides;
+    gaps = state.gaps;
+  });
 
   /** A dragged node's box, from the position xyflow just computed for it. */
   const draggedBox = (node: NodeType): Box | null => {
     const internal = store.nodeLookup.get(node.id);
     const dims = internal ? nodeSize(internal) : null;
     if (!dims) return null;
-    const parent = node.parentId === undefined ? undefined : store.nodeLookup.get(node.parentId);
-    const origin = parent?.internals.positionAbsolute ?? ZERO;
+    const origin = xyflowParentOrigin(store.nodeLookup, node.id);
     return { x: origin.x + node.position.x, y: origin.y + node.position.y, ...dims, id: node.id };
   };
 
@@ -94,13 +93,6 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
     store.updateNodePositions(new Map(entries), dragging);
   };
 
-  const stop = (): void => {
-    snapper.reset();
-    guides = [];
-    gaps = [];
-    last = ZERO;
-  };
-
   return {
     get guides() {
       return guides;
@@ -109,22 +101,14 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
       return gaps;
     },
     onnodedrag: ({ nodes, event }) => {
-      if (suspend(event)) {
-        stop();
-        return;
-      }
-      const moving = nodes.flatMap((n) => draggedBox(n) ?? []);
-      if (moving.length === 0) return;
       const ids = nodes.map((n) => n.id);
-      const result = snapper.snap(moving, referenceBoxes(store, ids, snapTo), store.viewport.zoom);
-      guides = result.guides;
-      gaps = result.gaps;
-      last = result.offset;
-      if (last.x !== 0 || last.y !== 0) place(nodes, last, true);
+      const moving = nodes.flatMap((n) => draggedBox(n) ?? []);
+      const offset = gesture.move(event, moving, () => xyflowReferences(store.nodeLookup, ids, snapTo), store.viewport.zoom);
+      if (offset) place(nodes, offset, true);
     },
     onnodedragstop: ({ nodes }) => {
-      if (last.x !== 0 || last.y !== 0) place(nodes, last, false);
-      stop();
+      const offset = gesture.end();
+      if (offset) place(nodes, offset, false);
     },
   };
 };

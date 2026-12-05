@@ -1,6 +1,6 @@
 /*
  * Snapping for Svelte Flow nodes resized with `<NodeResizer>`, built on the
- * core snapper.
+ * shared resize gesture.
  *
  * xyflow's resizer keeps its own state from the pointer and, on every move,
  * calls `onResize` with the unsnapped box and then queues that box as a
@@ -19,8 +19,8 @@
  * xyflow's.
  */
 import { useSvelteFlowStore, type Node } from "@xyflow/svelte";
-import { createSnapper, type Box, type GapGuide, type Guide, type ResizeHandle, type SnapOptions, type Vec } from "../core/index.js";
-import { handleOfClasses, referenceBoxes } from "./boxes.js";
+import type { Box, GapGuide, Guide, SnapOptions } from "../core/index.js";
+import { createResizeGesture, resizeTarget, xyflowParentOrigin, xyflowReferences } from "../flow/index.js";
 
 type ResizeEvent = { sourceEvent: MouseEvent | TouchEvent };
 type ResizeParams = { x: number; y: number; width: number; height: number };
@@ -45,13 +45,6 @@ export interface NodeResizeSnap {
   readonly onresizeend: (event: ResizeEvent, params: ResizeParams) => void;
 }
 
-interface Gesture {
-  readonly id: string;
-  readonly handle: ResizeHandle;
-  /** The last snapped box in absolute coordinates, `null` while snapping is off or nothing snapped. */
-  snapped: Box | null;
-}
-
 /**
  * Create the resize handlers and the live guides. Call it during the init of
  * a component inside `<SvelteFlow>` or a `<SvelteFlowProvider>`, as for
@@ -60,35 +53,24 @@ interface Gesture {
  */
 export const useNodeResizeSnap = <NodeType extends Node = Node>(options: NodeResizeSnapOptions<NodeType> = {}): NodeResizeSnap => {
   const store = $derived(useSvelteFlowStore<NodeType>());
-  const snapper = createSnapper(options);
   const snapTo = options.snapTo ?? (() => true);
-  const suspend = options.suspend ?? ((event: MouseEvent | TouchEvent) => event.altKey);
 
   let guides = $state.raw<readonly Guide[]>([]);
   let gaps = $state.raw<readonly GapGuide[]>([]);
-  let gesture: Gesture | null = null;
-
-  const parentOrigin = (id: string): Vec => {
-    const parentId = store.nodeLookup.get(id)?.parentId;
-    return (parentId === undefined ? undefined : store.nodeLookup.get(parentId)?.internals.positionAbsolute) ?? { x: 0, y: 0 };
-  };
+  const gesture = createResizeGesture<MouseEvent | TouchEvent>(options, (state) => {
+    guides = state.guides;
+    gaps = state.gaps;
+  });
 
   /** Queue `box` (absolute) as the node's position and size, after xyflow's own change. */
   const place = (id: string, box: Box, resizing: boolean): void => {
-    const origin = parentOrigin(id);
+    const origin = xyflowParentOrigin(store.nodeLookup, id);
     queueMicrotask(() => {
       store.queueNodeChanges([
         { id, type: "position", position: { x: box.x - origin.x, y: box.y - origin.y } },
         { id, type: "dimensions", resizing, setAttributes: true, dimensions: { width: box.width, height: box.height } },
       ]);
     });
-  };
-
-  const stop = (): void => {
-    snapper.reset();
-    guides = [];
-    gaps = [];
-    gesture = null;
   };
 
   return {
@@ -99,32 +81,19 @@ export const useNodeResizeSnap = <NodeType extends Node = Node>(options: NodeRes
       return gaps;
     },
     onresizestart: ({ sourceEvent }) => {
-      stop();
-      const target = sourceEvent.target instanceof Element ? sourceEvent.target : null;
-      const control = target?.closest(".svelte-flow__resize-control");
-      const id = control?.closest<HTMLElement>(".svelte-flow__node")?.dataset["id"];
-      const handle = control ? handleOfClasses(control.classList) : null;
-      if (id !== undefined && handle) gesture = { id, handle, snapped: null };
+      gesture.start(resizeTarget(sourceEvent.target, "svelte-flow"));
     },
     onresize: ({ sourceEvent }, params) => {
-      if (!gesture) return;
-      if (suspend(sourceEvent)) {
-        const { id, handle } = gesture;
-        stop();
-        gesture = { id, handle, snapped: null };
-        return;
-      }
-      const origin = parentOrigin(gesture.id);
-      const box: Box = { x: origin.x + params.x, y: origin.y + params.y, width: params.width, height: params.height, id: gesture.id };
-      const result = snapper.resize(box, gesture.handle, referenceBoxes(store, [gesture.id], snapTo), store.viewport.zoom);
-      guides = result.guides;
-      gaps = result.gaps;
-      gesture.snapped = result.offset.x === 0 && result.offset.y === 0 ? null : result.box;
-      if (gesture.snapped) place(gesture.id, gesture.snapped, true);
+      const id = gesture.target?.id;
+      if (id === undefined) return;
+      const origin = xyflowParentOrigin(store.nodeLookup, id);
+      const box: Box = { x: origin.x + params.x, y: origin.y + params.y, width: params.width, height: params.height, id };
+      const snapped = gesture.move(sourceEvent, box, () => xyflowReferences(store.nodeLookup, [id], snapTo), store.viewport.zoom);
+      if (snapped) place(id, snapped, true);
     },
     onresizeend: () => {
-      if (gesture?.snapped) place(gesture.id, gesture.snapped, false);
-      stop();
+      const last = gesture.end();
+      if (last) place(last.id, last.box, false);
     },
   };
 };

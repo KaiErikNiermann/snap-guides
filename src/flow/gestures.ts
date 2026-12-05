@@ -1,0 +1,134 @@
+/*
+ * The state of one drag or resize gesture in a node editor, shared by the
+ * framework adapters. A gesture owns a snapper and the guides it last
+ * produced; the adapter reads boxes out of its editor, passes them in, and
+ * writes back what the gesture says to write. Guides go out through
+ * `onGuides`, so each adapter can keep them in its own reactive state.
+ */
+import { createSnapper, type Box, type GapGuide, type Guide, type SnapOptions, type Vec } from "../core/index.js";
+import type { ResizeTarget } from "./boxes.js";
+
+/** The pointer event of a gesture, as far as the default `suspend` reads it. */
+export interface ModifierEvent {
+  readonly altKey: boolean;
+}
+
+export interface GestureOptions<Event extends ModifierEvent = ModifierEvent> extends SnapOptions {
+  /** While this holds for the gesture's pointer event, snapping is off. Default: Alt is held. */
+  readonly suspend?: (event: Event) => boolean;
+}
+
+/** What to draw now. Both are empty between gestures. */
+export interface GuideState {
+  readonly guides: readonly Guide[];
+  readonly gaps: readonly GapGuide[];
+}
+
+const NONE: GuideState = { guides: [], gaps: [] };
+const ZERO: Vec = { x: 0, y: 0 };
+const moved = (offset: Vec): boolean => offset.x !== 0 || offset.y !== 0;
+
+export interface DragGesture<Event extends ModifierEvent = ModifierEvent> {
+  /**
+   * Snap one drag frame of the `moving` boxes (absolute, as the editor just
+   * placed them). Returns the offset to add to every dragged node's position,
+   * or `null` when there is nothing to write. `references` is called only when
+   * something is snapped.
+   */
+  move(event: Event, moving: readonly Box[], references: () => readonly Box[], zoom: number): Vec | null;
+  /** End the drag: the offset to write once more (the editor writes its own unsnapped positions last), or `null`. */
+  end(): Vec | null;
+}
+
+export const createDragGesture = <Event extends ModifierEvent = ModifierEvent>(
+  options: GestureOptions<Event>,
+  onGuides: (state: GuideState) => void,
+): DragGesture<Event> => {
+  const snapper = createSnapper(options);
+  const suspend = options.suspend ?? ((event: Event) => event.altKey);
+  let last = ZERO;
+
+  const stop = (): void => {
+    snapper.reset();
+    onGuides(NONE);
+    last = ZERO;
+  };
+
+  return {
+    move: (event, moving, references, zoom) => {
+      if (suspend(event)) {
+        stop();
+        return null;
+      }
+      if (moving.length === 0) return null;
+      const result = snapper.snap(moving, references(), zoom);
+      onGuides({ guides: result.guides, gaps: result.gaps });
+      last = result.offset;
+      return moved(last) ? last : null;
+    },
+    end: () => {
+      const offset = moved(last) ? last : null;
+      stop();
+      return offset;
+    },
+  };
+};
+
+export interface ResizeGesture<Event extends ModifierEvent = ModifierEvent> {
+  /** The node and handle being resized, `null` between resizes or when the start named none. */
+  readonly target: ResizeTarget | null;
+  /** Begin a resize on `target` (`null` when the gesture is not on a known control: later moves do nothing). */
+  start(target: ResizeTarget | null): void;
+  /**
+   * Snap one resize frame of `box` (absolute, as the editor just sized it).
+   * Returns the snapped box to write over the editor's, or `null` when there
+   * is nothing to write.
+   */
+  move(event: Event, box: Box, references: () => readonly Box[], zoom: number): Box | null;
+  /** End the resize: the node and box to write once more, or `null`. */
+  end(): { readonly id: string; readonly box: Box } | null;
+}
+
+export const createResizeGesture = <Event extends ModifierEvent = ModifierEvent>(
+  options: GestureOptions<Event>,
+  onGuides: (state: GuideState) => void,
+): ResizeGesture<Event> => {
+  const snapper = createSnapper(options);
+  const suspend = options.suspend ?? ((event: Event) => event.altKey);
+  let target: ResizeTarget | null = null;
+  /** The last snapped box, `null` while snapping is off or nothing snapped. */
+  let snapped: Box | null = null;
+
+  const stop = (): void => {
+    snapper.reset();
+    onGuides(NONE);
+    snapped = null;
+  };
+
+  return {
+    get target() {
+      return target;
+    },
+    start: (next) => {
+      stop();
+      target = next;
+    },
+    move: (event, box, references, zoom) => {
+      if (!target) return null;
+      if (suspend(event)) {
+        stop();
+        return null;
+      }
+      const result = snapper.resize(box, target.handle, references(), zoom);
+      onGuides({ guides: result.guides, gaps: result.gaps });
+      snapped = moved(result.offset) ? result.box : null;
+      return snapped;
+    },
+    end: () => {
+      const last = target && snapped ? { id: target.id, box: snapped } : null;
+      stop();
+      target = null;
+      return last;
+    },
+  };
+};
