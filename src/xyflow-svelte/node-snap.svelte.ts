@@ -15,11 +15,11 @@
  */
 import {
   useSvelteFlowStore,
-  type InternalNode,
   type Node,
   type NodeTargetEventWithPointer,
   type XYPosition,
 } from "@xyflow/svelte";
+import { nodeSize, referenceBoxes } from "./boxes.js";
 import { createSnapper, type Box, type GapGuide, type Guide, type SnapOptions, type Vec } from "../core/index.js";
 
 type DragEvent = MouseEvent | TouchEvent;
@@ -63,31 +63,14 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
   /** The offset the last drag frame applied, re-applied when the drag ends. */
   let last: Vec = ZERO;
 
-  const size = (internal: InternalNode<NodeType>): { width: number; height: number } | null => {
-    const width = internal.measured.width ?? internal.width;
-    const height = internal.measured.height ?? internal.height;
-    return width === undefined || height === undefined ? null : { width, height };
-  };
-
   /** A dragged node's box, from the position xyflow just computed for it. */
   const draggedBox = (node: NodeType): Box | null => {
     const internal = store.nodeLookup.get(node.id);
-    const dims = internal ? size(internal) : null;
+    const dims = internal ? nodeSize(internal) : null;
     if (!dims) return null;
     const parent = node.parentId === undefined ? undefined : store.nodeLookup.get(node.parentId);
     const origin = parent?.internals.positionAbsolute ?? ZERO;
     return { x: origin.x + node.position.x, y: origin.y + node.position.y, ...dims, id: node.id };
-  };
-
-  const referenceBoxes = (dragged: readonly string[]): Box[] => {
-    const boxes: Box[] = [];
-    for (const internal of store.nodeLookup.values()) {
-      const dims = size(internal);
-      if (!dims || dragged.includes(internal.id) || internal.hidden || !snapTo(internal.internals.userNode)) continue;
-      const { x, y } = internal.internals.positionAbsolute;
-      boxes.push({ x, y, ...dims, id: internal.id });
-    }
-    return boxes;
   };
 
   /** Queue `nodes` at their positions plus `offset`, after xyflow's own change. */
@@ -98,7 +81,7 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
     const entries: [string, DragItem][] = [];
     for (const node of nodes) {
       const internal = store.nodeLookup.get(node.id);
-      const dims = internal ? size(internal) : null;
+      const dims = internal ? nodeSize(internal) : null;
       if (!internal || !dims) continue;
       const position: XYPosition = { x: node.position.x + offset.x, y: node.position.y + offset.y };
       entries.push([
@@ -133,7 +116,7 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
       const moving = nodes.flatMap((n) => draggedBox(n) ?? []);
       if (moving.length === 0) return;
       const ids = nodes.map((n) => n.id);
-      const result = snapper.snap(moving, referenceBoxes(ids), store.viewport.zoom);
+      const result = snapper.snap(moving, referenceBoxes(store, ids, snapTo), store.viewport.zoom);
       guides = result.guides;
       gaps = result.gaps;
       last = result.offset;
