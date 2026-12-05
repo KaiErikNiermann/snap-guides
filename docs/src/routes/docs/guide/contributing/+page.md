@@ -27,4 +27,4 @@ SNAP_PROPERTY_SEED=1234 just test properties   # replay one seed
 
 ## Docs
 
-`just docs-dev` serves this site with live reload. Pages are Markdown under `docs/src/routes`; the API reference is generated from the doc comments in `src` by TypeDoc. `just docs-check` lints, type-checks and builds it.
+`just docs` serves this site with live reload. Pages are Markdown under `docs/src/routes`; the API reference is generated from the doc comments in `src` by TypeDoc. `just docs-check` lints, type-checks and builds it.

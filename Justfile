@@ -6,6 +6,8 @@ repo := "KaiErikNiermann/snap-guides"
 # The package name on npm, for watch-release.
 package := "@appulsauce/snap-guides"
 
+import 'docs/docs.just'
+
 # List recipes
 default:
     @just --list
@@ -94,23 +96,12 @@ board port="6430" host=env("BACKLOG_BOARD_HOST", ""):
     exec {{ board_dir }}/dist/backlog browser --port {{ port }} --host "$host" --no-open
 
 # --- Docs ---
-
-# Serve the docs site with live reload (builds the library and the API data first)
-docs-dev:
-    pnpm --dir docs run dev
+#
+# The site's own recipes (docs, docs-check, docs-preview, ...) are in
+# docs/docs.just, rendered by the docs template; this adds what it lacks.
 
 # Build the docs site into docs/build
 docs-build:
-    pnpm --dir docs run build
-
-# Preview the built docs site
-docs-preview:
-    pnpm --dir docs run preview
-
-# Lint, type-check and build the docs site
-docs-check:
-    pnpm --dir docs run lint
-    pnpm --dir docs run check
     pnpm --dir docs run build
 
 # --- Fuzzing ---
