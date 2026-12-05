@@ -13,9 +13,10 @@ The core works on plain boxes and has no framework or DOM dependency. An adapter
 - When several boxes are in reach, it prefers the nearest group of them over a far box that is a hair closer on one axis.
 - A snap holds until the pointer is 1.5 times the threshold away, and a new target takes over only when it is clearly nearer, so the box does not flicker between targets.
 - Guides run across every box that shares the coordinate, with a cross on each aligned point; a centre guide that edge guides on both sides already explain is left out.
-- Snaps to equal spacing too (`gaps`, on by default): a box repeats the gap between the two boxes nearest to it on one side, or sits midway between its nearest box on each side.
+- Snaps to equal spacing too (`gaps`, on by default): a box repeats the gap between the two boxes nearest to it on one side, or sits midway between its nearest box on each side. Boxes that overlap or nest count as one, and a run of equal gaps is drawn whole.
+- Snaps while resizing (`snapper.resize`): only the dragged edges move, to other boxes' edges and centres or to equal spacing, and never past the opposite edge.
 
-Not yet: snapping while resizing, rotated boxes.
+Not yet: rotated boxes, and resize snapping in the Svelte Flow adapter.
 
 The documentation is at https://kaierikniermann.github.io/snap-guides/, and also as plain text for language models: [llms.txt](https://kaierikniermann.github.io/snap-guides/llms.txt), an index of the pages, and [llms-full.txt](https://kaierikniermann.github.io/snap-guides/llms-full.txt), every page and the API reference in one file.
 
@@ -33,9 +34,12 @@ draw(guides);
 
 // when the gesture ends:
 snapper.reset();
+
+// resizing from the right edge, on every pointer move:
+const { box } = snapper.resize(resizedBox, { x: "high" }, otherBoxes, zoom);
 ```
 
-A box is `{ x, y, width, height, id? }` with `x`/`y` its top-left corner, in your world units. `zoom` is screen pixels per world unit. Pass an array as the first argument to move several boxes as one. `snapBoxes(moving, others, options)` is a one-off snap with no memory between calls.
+A box is `{ x, y, width, height, id? }` with `x`/`y` its top-left corner, in your world units. `zoom` is screen pixels per world unit. Pass an array as the first argument to move several boxes as one. `snapBoxes(moving, others, options)` is a one-off snap with no memory between calls, and `snapResize(box, handle, others, options)` the same for a resize. A resize handle names the dragged edge on each axis, `"low"` (left, top) or `"high"` (right, bottom): `{ x: "high", y: "high" }` is the bottom-right corner.
 
 A guide is `{ axis, at, role, points, ids }`: for `axis: "x"` the vertical line `x = at`, for `"y"` the horizontal line `y = at`; `points` are sorted along it, so the first and last are its ends; `ids` are the reference boxes it passes through.
 

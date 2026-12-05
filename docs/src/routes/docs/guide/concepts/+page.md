@@ -32,9 +32,15 @@ After snapping, every reference point that lies exactly on a snapped moving poin
 
 ## Gaps
 
-With `gaps` on (the default), a box also snaps to equal spacing. On each axis it looks at the boxes beside it: those that overlap it across the axis and lie wholly to one side along it. It can repeat the gap between the two nearest on one side, so a row of evenly spaced boxes continues, or sit midway between its nearest box on each side. Each equal spacing it ends up in comes back in `gaps` as a `GapGuide`: its axis, its kind (`continue` or `center`), its length and the gaps to draw, each from one box to the next.
+With `gaps` on (the default), a box also snaps to equal spacing. On each axis it looks at the boxes beside it: those that overlap it across the axis and lie wholly to one side along it. It can repeat the gap between the two nearest on one side, so a row of evenly spaced boxes continues, or sit midway between its nearest box on each side. Each equal spacing it ends up in comes back in `gaps` as a `GapGuide`: its axis, its kind (`continue` or `center`), its length and the gaps to draw, each from one box to the next. When further boxes in the row repeat the same gap, the guide runs on over them, so a row of five evenly spaced boxes shows four gaps.
+
+References that overlap or nest count as one box, their bounding box, so a card inside a frame makes no gaps of its own beside the frame. References that overlap the moving box are left out first: a box dragged inside a frame still spaces itself against the cards around it.
 
 Which boxes are beside the moving one depends on where it is across the axis, so snapping one axis can change the gaps on the other. The snapper solves the offset again from the boxes beside the snapped position until it stops changing, which keeps snapping idempotent; a scene that has not settled after four rounds snaps by alignment alone.
+
+## Resizing
+
+`snapper.resize(box, handle, references, zoom)` snaps a box being resized. The handle names the edge it drags on each axis, `"low"` for the left or top and `"high"` for the right or bottom, of the box with its sizes made non-negative; a corner handle names both axes, a side handle one. Only the corners on a dragged edge are snapped (the centre moves by half as much and is left out), so a dragged edge lines up with other boxes' edges and centres. The gap rules stretch the box rather than move it: the dragged edge can continue the gap of the two boxes beyond it, or stop where its gap to the next box matches the gap on the fixed side. A target past the fixed edge is not offered, so the box never turns inside out. The result is a `ResizeResult`: the snapped `box`, the `offset` each dragged edge moved by, and the guides and gaps of the dragged edges. Hysteresis works as for a move, and `reset()` ends the gesture.
 
 ## Zoom
 
@@ -44,13 +50,14 @@ Every distance in the options is in screen pixels, and `snap` takes the zoom as 
 
 These hold for any finite boxes and a zoom that is a positive finite number, and are checked by property-based tests over generated scenes:
 
-- Snapping is idempotent: snapping a box that was just snapped moves it no further.
+- Snapping is idempotent: snapping a box that was just snapped moves it no further. The same holds for resizing.
+- A resize moves only the dragged edges, each by at most `threshold / zoom` when fresh, and never past the opposite edge.
 - The result, gaps included, does not depend on the order of the references. Exact ties are broken by offset, then distance, then the reference point's coordinates.
 - A fresh snap moves each axis by at most `threshold / zoom`; a held one by at most `max(1, release) × threshold / zoom`.
 - Every snapped axis has a guide or a gap, every guide passes through a snapped moving point and a reference point, and there is at most one guide per line.
 - Every gap of a gap guide is the guide's length, measured along its axis.
 - A reference that shares an `id` with a moving box is ignored.
-- References whose coordinates or sizes are not finite are ignored. A moving box that is not finite, a zoom that is not a positive finite number, or an empty list of moving boxes throws a `RangeError`.
+- References whose coordinates or sizes are not finite are ignored. A moving box that is not finite, a zoom that is not a positive finite number, or an empty list of moving boxes throws a `RangeError`, and so does a resize handle that names no edge or names one other than `"low"` or `"high"`.
 
 Limits:
 

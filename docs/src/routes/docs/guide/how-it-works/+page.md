@@ -21,7 +21,7 @@ For x, every pair of a moving point and a reference point whose x coordinates ar
 
 ## 3a. Gap candidates
 
-With `gaps` on, each axis also gets a candidate per equal spacing in reach. The references beside the moving box are those that overlap it across the axis and lie wholly to one side; on each side the nearest is taken, and the nearest beyond that. Three rules give targets for the moving box's edges: repeat the gap between the two nearest before it, repeat the gap between the two nearest after it, and centre between the nearest on each side when that leaves a gap on both sides. A gap candidate competes with the point candidates under the same rules below; on an equal offset a point candidate wins.
+With `gaps` on, each axis also gets a candidate per equal spacing in reach. References that overlap the moving box are set aside, and those left that intersect or nest are merged into their bounding box. The references beside the moving box are those that overlap it across the axis and lie wholly to one side; on each side the nearest is taken, and the nearest beyond that. Three rules give targets for the moving box's edges: repeat the gap between the two nearest before it, repeat the gap between the two nearest after it, and centre between the nearest on each side when that leaves a gap on both sides. A gap candidate competes with the point candidates under the same rules below; on an equal offset a point candidate wins.
 
 ## 4. Choose
 
@@ -37,7 +37,11 @@ Which references are beside the moving box depends on where it is across each ax
 
 ## 6. Guides
 
-With the offset applied, every pair of a moving point and a reference point that now share a coordinate, within the tolerance, is an alignment. The nearest cluster of those alignments decides which reference boxes take part, and every aligned point of those boxes goes on a guide, so a guide spans the boxes whole rather than stopping at the nearest corners. There is one guide per line, its points sorted along it, and it counts as a centre guide only if every match on it is centre to centre. A centre guide is dropped when edge guides on both sides of it pass through all of its boxes, since they already show the alignment. With `gaps` on, the gap rules are applied once more at the snapped position, and each one the box now meets exactly becomes a gap guide.
+With the offset applied, every pair of a moving point and a reference point that now share a coordinate, within the tolerance, is an alignment. The nearest cluster of those alignments decides which reference boxes take part, and every aligned point of those boxes goes on a guide, so a guide spans the boxes whole rather than stopping at the nearest corners. There is one guide per line, its points sorted along it, and it counts as a centre guide only if every match on it is centre to centre. A centre guide is dropped when edge guides on both sides of it pass through all of its boxes, since they already show the alignment. With `gaps` on, the gap rules are applied once more at the snapped position, and each one the box now meets exactly becomes a gap guide, extended over every further neighbour that repeats the same gap.
+
+## Resizing
+
+`resize` runs the same steps with three changes. Only the corners on the dragged edges are moving points, on the axis they are dragged along. The gap rules stretch instead of move: a gap continues only from the dragged side, and centring puts the dragged edge where its gap to the next box equals the gap on the fixed side. A candidate whose target lies past the fixed edge is dropped before choosing, and the offset moves the dragged edges alone.
 
 ## Where it comes from
 
@@ -45,4 +49,6 @@ The algorithm follows Excalidraw's `packages/excalidraw/snapping.ts`. Like-with-
 
 Gap snapping takes its neighbour rule from Graphite ([`spacing.rs`](https://github.com/GraphiteEditor/Graphite/blob/ebc49b40fc1d27bb4343c0f5138a2e8c922a1f34/libraries/snapping/src/spacing.rs#L151-L186), Apache-2.0): only the nearest two boxes on a side, which overlap the moving box across the axis. Excalidraw ([`getVisibleGaps`](https://github.com/excalidraw/excalidraw/blob/c2fe379867cca5c275efa78a443b20fdcf02af0d/packages/excalidraw/snapping.ts#L328-L380)) and tldraw ([`getVisibleGaps`](https://github.com/tldraw/tldraw/blob/16dc977d8c88f294a1769c60e9343817d15730c9/packages/editor/src/lib/editor/managers/SnapManager/BoundsSnaps.ts#L263-L300)) instead pair every two references that overlap across the axis, which lets a gap continue past a box standing between the pair, as the tikz-editor's redesign notes. Excalidraw's [second pass at zero distance](https://github.com/excalidraw/excalidraw/blob/c2fe379867cca5c275efa78a443b20fdcf02af0d/packages/excalidraw/snapping.ts#L762-L800), which keeps only exact snaps for drawing, is the model for the gap guides.
 
-Not here yet: chains of equal gaps longer than three boxes drawn as one guide (tldraw's `findAdjacentGaps`), and snapping to a grid.
+Merging overlapping references follows Graphite's earlier distribution snapper ([`merge_intersecting`](https://github.com/GraphiteEditor/Graphite/blob/0798f0f6d2dd8fc0f4441ba2882ddb9bc02d8a75/editor/src/messages/tool/common_functionality/snapping/distribution_snapper.rs#L108-L126)), and the stretch rules for resizing follow Graphite's current ones ([`spacing.rs`](https://github.com/GraphiteEditor/Graphite/blob/ebc49b40fc1d27bb4343c0f5138a2e8c922a1f34/libraries/snapping/src/spacing.rs#L296-L314)). Runs of equal gaps drawn as one guide follow tldraw ([`findAdjacentGaps`](https://github.com/tldraw/tldraw/blob/16dc977d8c88f294a1769c60e9343817d15730c9/packages/editor/src/lib/editor/managers/SnapManager/BoundsSnaps.ts#L114-L159)).
+
+Not here yet: snapping to a grid.
