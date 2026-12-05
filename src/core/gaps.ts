@@ -8,6 +8,14 @@
  * wholly to one side of it along it, the nearest and the one beyond that.
  * Excalidraw and tldraw pair every two references instead, which lets a gap
  * "continue" past a box standing between the pair.
+ *
+ * References that intersect or nest count as one block, their bounding box,
+ * as in Graphite's earlier distribution snapper (`merge_intersecting`), after
+ * dropping those that overlap the moving box: a card inside a frame makes no
+ * gaps of its own beside the frame, while a box dragged within the frame still
+ * spaces itself against the cards around it. A gap guide runs on over every
+ * further neighbour that repeats the same gap, as tldraw's findAdjacentGaps
+ * draws a whole run of equal gaps as one indicator.
  */
 import type { Axis, Box, GapGuide, Vec } from "./types.js";
 
@@ -17,17 +25,27 @@ interface Extent {
   readonly high: number;
 }
 
-/** A reference beside the moving box: its extents along and across the axis. */
+/**
+ * References that intersect or nest, as one box: their bounding box and the
+ * ids of those that have one, sorted.
+ */
+export interface Block extends Box {
+  readonly ids: readonly string[];
+}
+
+/** A block beside the moving box: its extents along and across the axis. */
 interface Neighbour {
   readonly along: Extent;
   readonly across: Extent;
-  readonly id: string | undefined;
+  readonly ids: readonly string[];
 }
 
 interface Sides {
   /** Nearest first, then the nearest beyond it. */
   readonly low: readonly Neighbour[];
   readonly high: readonly Neighbour[];
+  /** Every block that overlaps the moving box across the axis. */
+  readonly beside: readonly Neighbour[];
 }
 
 /** Which edge of the moving box a gap target places. */
@@ -53,6 +71,87 @@ const extent = (box: Box, axis: Axis): Extent =>
 const overlaps = (a: Extent, b: Extent, tolerance: number): boolean =>
   Math.min(a.high, b.high) - Math.max(a.low, b.low) > tolerance;
 
+/** The root of `i` in a union-find forest, halving the path on the way. */
+const root = (parent: number[], i: number): number => {
+  let at = i;
+  while (parent[at] !== at) {
+    const up = parent[at] ?? at;
+    parent[at] = parent[up] ?? up;
+    at = up;
+  }
+  return at;
+};
+
+const intersects = (a: Box, b: Box, tolerance: number): boolean =>
+  overlaps(extent(a, "x"), extent(b, "x"), tolerance) && overlaps(extent(a, "y"), extent(b, "y"), tolerance);
+
+/**
+ * One pass of merging: every set of `blocks` that intersect, directly or
+ * through others, as one block. A sweep along x compares each block only with
+ * those whose x extent it can still overlap.
+ */
+const mergeOnce = (blocks: readonly Block[], tolerance: number): Block[] => {
+  const order = blocks.map((_, i) => i).toSorted((a, b) => (blocks[a]?.x ?? 0) - (blocks[b]?.x ?? 0));
+  const parent = blocks.map((_, i) => i);
+  let active: number[] = [];
+  for (const i of order) {
+    const b = blocks[i];
+    if (!b) continue;
+    active = active.filter((j) => {
+      const a = blocks[j];
+      return a !== undefined && a.x + a.width - b.x > tolerance;
+    });
+    for (const j of active) {
+      const a = blocks[j];
+      if (a && intersects(a, b, tolerance)) parent[root(parent, j)] = root(parent, i);
+    }
+    active.push(i);
+  }
+  const groups = new Map<number, { low: Vec; high: Vec; ids: string[] }>();
+  for (const [i, b] of blocks.entries()) {
+    const r = root(parent, i);
+    const g = groups.get(r);
+    if (g) {
+      g.low = { x: Math.min(g.low.x, b.x), y: Math.min(g.low.y, b.y) };
+      g.high = { x: Math.max(g.high.x, b.x + b.width), y: Math.max(g.high.y, b.y + b.height) };
+      g.ids.push(...b.ids);
+    } else groups.set(r, { low: { x: b.x, y: b.y }, high: { x: b.x + b.width, y: b.y + b.height }, ids: [...b.ids] });
+  }
+  return [...groups.values()].map(({ low, high, ids }) => ({
+    x: low.x,
+    y: low.y,
+    width: high.x - low.x,
+    height: high.y - low.y,
+    ids: ids.toSorted((a, b) => a.localeCompare(b)),
+  }));
+};
+
+/**
+ * `boxes` (normalised) with every set that intersects or nests merged into one
+ * block, again until no two blocks intersect: the bounding box of two boxes
+ * can cover a third that touches neither. Boxes that only touch stay apart:
+ * their gap is zero, which edge snapping already handles.
+ */
+const mergeOverlapping = (boxes: readonly Box[], tolerance: number): Block[] => {
+  let blocks: Block[] = boxes.map((b) => ({ x: b.x, y: b.y, width: b.width, height: b.height, ids: b.id === undefined ? [] : [b.id] }));
+  for (;;) {
+    const merged = mergeOnce(blocks, tolerance);
+    if (merged.length === blocks.length) return merged;
+    blocks = merged;
+  }
+};
+
+/**
+ * The blocks gaps are measured between for `moving` at its current place: the
+ * references (normalised) that do not overlap it, merged where they intersect
+ * or nest.
+ */
+export const blocksAround = (moving: Box, references: readonly Box[], tolerance: number): Block[] =>
+  mergeOverlapping(
+    references.filter((r) => !intersects(r, moving, tolerance)),
+    tolerance,
+  );
+
 /**
  * A total order on neighbours by coordinates alone (then id), so the choice
  * never depends on the order the references came in. `key` maps a neighbour
@@ -65,37 +164,50 @@ const nearestBy =
     b.along.low + b.along.high - (a.along.low + a.along.high) ||
     a.across.low - b.across.low ||
     a.across.high - b.across.high ||
-    (a.id ?? "").localeCompare(b.id ?? "");
+    a.ids.join(",").localeCompare(b.ids.join(","));
 
-/** The nearest neighbour and, if there is one, the nearest wholly beyond it. */
-const nearestTwo = (side: readonly Neighbour[], key: (n: Neighbour) => number, beyond: (n: Neighbour, first: Neighbour) => boolean): Neighbour[] => {
+/** The nearest of `side` by `key`, independent of the order it came in. */
+const nearestOf = (side: readonly Neighbour[], key: (n: Neighbour) => number): Neighbour | undefined => {
   const order = nearestBy(key);
-  const first = side.toSorted(order)[0];
-  if (!first) return [];
-  const second = side.filter((n) => beyond(n, first)).toSorted(order)[0];
-  return second ? [first, second] : [first];
+  let winner: Neighbour | undefined;
+  for (const n of side) if (!winner || order(n, winner) < 0) winner = n;
+  return winner;
 };
 
-/** The moving box's nearest neighbours on each side along `axis` (boxes normalised). */
-const neighbours = (moving: Box, references: readonly Box[], axis: Axis, tolerance: number): Sides => {
-  const along = extent(moving, axis);
-  const across = extent(moving, other(axis));
-  const beside = references
-    .map((r) => ({ along: extent(r, axis), across: extent(r, other(axis)), id: r.id }))
-    .filter((n) => overlaps(n.across, across, tolerance));
+/** The nearest of `beside` wholly below `n` along the axis. */
+const nextLow = (beside: readonly Neighbour[], n: Neighbour, tolerance: number): Neighbour | undefined =>
+  nearestOf(
+    beside.filter((m) => m !== n && m.along.high <= n.along.low + tolerance),
+    (m) => m.along.high,
+  );
+
+/** The nearest of `beside` wholly above `n` along the axis. */
+const nextHigh = (beside: readonly Neighbour[], n: Neighbour, tolerance: number): Neighbour | undefined =>
+  nearestOf(
+    beside.filter((m) => m !== n && m.along.low >= n.along.high - tolerance),
+    (m) => -m.along.low,
+  );
+
+/** The first neighbour from `next(from)` on, and the one after it. */
+const nearestTwo = (from: Neighbour, next: (n: Neighbour) => Neighbour | undefined): Neighbour[] => {
+  const first = next(from);
+  const second = first && next(first);
+  return [first, second].filter((n) => n !== undefined);
+};
+
+/** The moving box's neighbours on each side along `axis` (blocks normalised). */
+const neighbours = (self: Neighbour, blocks: readonly Block[], axis: Axis, tolerance: number): Sides => {
+  const beside = blocks
+    .map((r) => ({ along: extent(r, axis), across: extent(r, other(axis)), ids: r.ids }))
+    .filter((n) => overlaps(n.across, self.across, tolerance));
   return {
-    low: nearestTwo(
-      beside.filter((n) => n.along.high <= along.low + tolerance),
-      (n) => n.along.high,
-      (n, first) => n.along.high <= first.along.low + tolerance,
-    ),
-    high: nearestTwo(
-      beside.filter((n) => n.along.low >= along.high - tolerance),
-      (n) => -n.along.low,
-      (n, first) => n.along.low >= first.along.high - tolerance,
-    ),
+    low: nearestTwo(self, (n) => nextLow(beside, n, tolerance)),
+    high: nearestTwo(self, (n) => nextHigh(beside, n, tolerance)),
+    beside,
   };
 };
+
+const selfOf = (moving: Box, axis: Axis): Neighbour => ({ along: extent(moving, axis), across: extent(moving, other(axis)), ids: [] });
 
 /** One rule's result: where the moving box's low edge goes, the gap it makes, and the spans to draw. */
 interface Spacing {
@@ -144,8 +256,8 @@ const spacings = (along: Extent, sides: Sides, tolerance: number): Spacing[] => 
 };
 
 /** Where the gap rules would place the moving box's edges on `axis`. */
-export const gapTargets = (moving: Box, references: readonly Box[], axis: Axis, tolerance: number): GapTarget[] =>
-  spacings(extent(moving, axis), neighbours(moving, references, axis, tolerance), tolerance).map((s) => ({
+export const gapTargets = (moving: Box, blocks: readonly Block[], axis: Axis, tolerance: number): GapTarget[] =>
+  spacings(extent(moving, axis), neighbours(selfOf(moving, axis), blocks, axis, tolerance), tolerance).map((s) => ({
     axis,
     edge: s.edge,
     at: s.at,
@@ -171,21 +283,71 @@ const span = (axis: Axis, a: Neighbour, b: Neighbour): readonly [Vec, Vec] => {
 
 const resolveMoving = (n: Neighbour | "moving", self: Neighbour): Neighbour => (n === "moving" ? self : n);
 
+type Pair = readonly [Neighbour, Neighbour];
+
+/**
+ * `pairs`, a run of gaps of `length`, extended on both ends over every further
+ * neighbour whose gap to the run's end is the same length within `tolerance`.
+ */
+const chain = (pairs: readonly Pair[], beside: readonly Neighbour[], length: number, tolerance: number): Pair[] => {
+  const run = [...pairs];
+  const same = (gap: number): boolean => Math.abs(gap - length) <= tolerance;
+  let first = run[0]?.[0];
+  let before = first && nextLow(beside, first, tolerance);
+  while (first && before && same(first.along.low - before.along.high)) {
+    run.unshift([before, first]);
+    first = before;
+    before = nextLow(beside, before, tolerance);
+  }
+  let last = run.at(-1)?.[1];
+  let after = last && nextHigh(beside, last, tolerance);
+  while (last && after && same(after.along.low - last.along.high)) {
+    run.push([last, after]);
+    last = after;
+    after = nextHigh(beside, after, tolerance);
+  }
+  return run;
+};
+
+/**
+ * One guide per run: rules that fire on the same run of equal gaps (continuing
+ * it from either end, or centring in it) draw the same segments. A run that
+ * the box is centred in is drawn as `"center"`.
+ */
+const onePerRun = (guides: readonly GapGuide[]): GapGuide[] => {
+  const runs = new Map<string, GapGuide>();
+  for (const g of guides) {
+    const key = [g.axis, ...g.segments.flatMap(([a, b]) => [a.x, a.y, b.x, b.y].map(String))].join(":");
+    const seen = runs.get(key);
+    if (!seen || (g.kind === "center" && seen.kind !== "center")) runs.set(key, g);
+  }
+  return [...runs.values()];
+};
+
 /**
  * The equal gaps the (already snapped) moving box takes part in: every rule
- * whose target its edge is on, within `tolerance`.
+ * whose target its edge is on, within `tolerance`, with the run of equal gaps
+ * it belongs to.
  */
-export const gapGuides = (moving: Box, references: readonly Box[], tolerance: number): GapGuide[] =>
-  (["x", "y"] as const).flatMap((axis) => {
-    const along = extent(moving, axis);
-    const self: Neighbour = { along, across: extent(moving, other(axis)), id: undefined };
-    return spacings(along, neighbours(moving, references, axis, tolerance), tolerance)
-      .filter((s) => Math.abs((s.edge === "low" ? along.low : along.high) - s.at) <= tolerance)
-      .map((s) => ({
-        axis,
-        kind: s.kind,
-        length: s.length,
-        segments: s.pairs.map(([a, b]) => span(axis, resolveMoving(a, self), resolveMoving(b, self))),
-        ids: [...new Set(s.pairs.flat().map((n) => (n === "moving" ? undefined : n.id)))].filter((id) => id !== undefined),
-      }));
-  });
+export const gapGuides = (moving: Box, blocks: readonly Block[], tolerance: number): GapGuide[] =>
+  onePerRun((["x", "y"] as const).flatMap((axis) => {
+    const self = selfOf(moving, axis);
+    const sides = neighbours(self, blocks, axis, tolerance);
+    return spacings(self.along, sides, tolerance)
+      .filter((s) => Math.abs((s.edge === "low" ? self.along.low : self.along.high) - s.at) <= tolerance)
+      .map((s) => {
+        const pairs = chain(
+          s.pairs.map(([a, b]) => [resolveMoving(a, self), resolveMoving(b, self)] as const),
+          sides.beside,
+          s.length,
+          tolerance,
+        );
+        return {
+          axis,
+          kind: s.kind,
+          length: s.length,
+          segments: pairs.map(([a, b]) => span(axis, a, b)),
+          ids: [...new Set(pairs.flatMap(([a, b]) => [...a.ids, ...b.ids]))],
+        };
+      });
+  }));

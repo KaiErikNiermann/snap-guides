@@ -12,7 +12,7 @@
  * filter, hysteresis for a held snap, and dropping a centre guide that edge
  * guides on both sides already explain.
  */
-import { gapGuides, gapTargets, type GapTarget } from "./gaps.js";
+import { blocksAround, gapGuides, gapTargets, type GapTarget } from "./gaps.js";
 import type { Axis, Box, Guide, Role, SnapOptions, SnapPoint, SnapResult, Vec } from "./types.js";
 
 /**
@@ -306,8 +306,8 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
       const before = held;
       const solve = (withGaps: boolean, at: Box): Vec => {
         held = before;
-        const gapsOn = (axis: Axis): Candidate[] =>
-          withGaps ? gapTargets(at, others, axis, tolerance).flatMap((t) => gapCandidate(points, t)) : [];
+        const blocks = withGaps ? blocksAround(at, others, tolerance) : [];
+        const gapsOn = (axis: Axis): Candidate[] => gapTargets(at, blocks, axis, tolerance).flatMap((t) => gapCandidate(points, t));
         return {
           x: offsetOn("x", points, targets, gapsOn("x"), zoom) ?? 0,
           y: offsetOn("y", points, targets, gapsOn("y"), zoom) ?? 0,
@@ -325,7 +325,7 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
       return {
         offset,
         guides: buildGuides(boxPoints(moved, opts.centers), targets, opts.clusterBreak / zoom, sameRole, tolerance),
-        gaps: opts.gaps ? gapGuides(moved, others, tolerance) : [],
+        gaps: opts.gaps ? gapGuides(moved, blocksAround(moved, others, tolerance), tolerance) : [],
       };
     },
     reset: () => {
