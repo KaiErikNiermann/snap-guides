@@ -21,7 +21,8 @@ const config: KnipConfig = {
       ignoreDependencies: ["jscpd"],
     },
     docs: {
-      entry: ["src/routes/**/*.{svelte,ts,md}", "highlight.ts"],
+      // mdsvex loads src/lib/markdown.ts by name (its `components` option).
+      entry: ["src/routes/**/*.{svelte,ts,md}", "highlight.ts", "src/lib/markdown.ts"],
       project: ["src/**/*.{ts,svelte,css,md}", "*.ts"],
       // The docs' semgrep runs from a Poetry venv (docs/.lint).
       ignoreBinaries: ["poetry"],

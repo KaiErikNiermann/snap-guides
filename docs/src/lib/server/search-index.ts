@@ -6,11 +6,11 @@
 import GithubSlugger from 'github-slugger';
 import {Lexer, type Token, type Tokens} from 'marked';
 
-import {moduleAnchor} from '../anchors.ts';
-import type {ApiReference} from '../api.ts';
+import {moduleAnchor} from '../api/anchors.ts';
+import type {ApiReference} from '../api/model.ts';
+import {apiReference} from '../api/reference.server.ts';
 import {NAV, type NavPage} from '../nav.ts';
 import type {SearchEntry} from '../search/entries.ts';
-import {apiReference} from './api.ts';
 import {sourceFor} from './sources.ts';
 
 /** The text a run of inline tokens renders as, markup removed. */
@@ -30,8 +30,9 @@ interface Heading {
 }
 
 /**
- * The headings of a Markdown page with the ids rehype-slug gives them: the
- * same slugger, fed every heading in order so duplicates number the same.
+ * The headings of a Markdown page with the ids mdsvex's `heading_ids` gives
+ * them: GitHub's slugs, fed every heading in order so duplicates number the
+ * same.
  */
 function headingsOf(markdown: string): Heading[] {
   const slugger = new GithubSlugger();

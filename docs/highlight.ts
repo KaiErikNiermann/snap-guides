@@ -1,10 +1,9 @@
 /**
  * Code highlighting for the whole site, run at build time: the fenced blocks
- * in Markdown pages (through mdsvex) and the example sources pages import
- * with `?highlight`.
+ * in Markdown pages (through mdsvex) and the API reference's signatures.
  *
  * TypeScript and JavaScript go through twoslash, which type-checks each
- * snippet against the real `@appulsauce/snap-guides` types and adds hover
+ * snippet against the documented library's real types and adds hover
  * types. A snippet that does not compile fails the build, so every one the
  * site shows is code that works. A preamble the reader does not need goes
  * above a `// ---cut---` line; a block that is deliberately not code (a
@@ -15,8 +14,12 @@ import type {ElementContent} from 'hast';
 import {fromHtml} from 'hast-util-from-html';
 import {Check, Copy, X} from 'lucide-static';
 import {marked} from 'marked';
-import {createHighlighter, type Highlighter} from 'shiki';
-import {transformerTwoslash} from '@shikijs/twoslash';
+import {createHighlighter} from 'shiki';
+import {
+  createTwoslashHub,
+  transformerTwoslashHub,
+  typescript,
+} from '@appulsauce/twoslash-hub';
 import ts from 'typescript';
 
 const THEMES = {light: 'github-light', dark: 'github-dark'} as const;
@@ -31,6 +34,7 @@ const LANGUAGES = [
   'tsx',
   'bash',
   'json',
+  'markdown',
 ] as const;
 
 type Language = (typeof LANGUAGES)[number] | 'text';
@@ -41,6 +45,7 @@ const ALIASES: Readonly<Partial<Record<string, Language>>> = {
   jsx: 'tsx',
   sh: 'bash',
   shell: 'bash',
+  md: 'markdown',
 };
 
 const isLanguage = (name: string): name is Language =>
@@ -60,12 +65,30 @@ function markdownNodes(html: string): ElementContent[] {
   );
 }
 
-const twoslash = transformerTwoslash({
-  // The transformer compares these after its own alias map, which turns
-  // `typescript` into `ts`; listing shiki's full names matched nothing and
-  // silently skipped every block.
-  langs: ['ts', 'js'],
-  langAlias: {typescript: 'ts', javascript: 'js'},
+// Only the TypeScript backend for now: the site's blocks are TS and JS.
+const hub = createTwoslashHub([
+  typescript({
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2023,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      lib: ['lib.es2023.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
+      // Snippets may import `node:` modules; drop this for a browser-only
+      // library.
+      types: ['node'],
+      strict: true,
+      exactOptionalPropertyTypes: true,
+      noUncheckedIndexedAccess: true,
+      skipLibCheck: true,
+      allowImportingTsExtensions: true,
+      noEmit: true,
+    },
+  }),
+]);
+
+// The hub maps `typescript` and `javascript` fences to its `ts` and `js`.
+// No file cache: its key does not cover the library types a snippet imports.
+const twoslash = transformerTwoslashHub(hub, {
   explicitTrigger: false,
   // A snippet that does not type-check is a bug in the docs: fail the build.
   // `notwoslash` in a fence's meta skips the check (its default trigger).
@@ -77,31 +100,7 @@ const twoslash = transformerTwoslash({
     renderMarkdownInline: (markdown) =>
       markdownNodes(marked.parseInline(markdown, {async: false})),
   },
-  twoslashOptions: {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2023,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      lib: ['lib.es2023.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
-      strict: true,
-      exactOptionalPropertyTypes: true,
-      noUncheckedIndexedAccess: true,
-      skipLibCheck: true,
-      allowImportingTsExtensions: true,
-      noEmit: true,
-    },
-  },
 });
-
-/** One highlighter for the whole build, created on first use. */
-const shared = (() => {
-  let highlighter: Promise<Highlighter> | undefined;
-  return () =>
-    (highlighter ??= createHighlighter({
-      themes: Object.values(THEMES),
-      langs: [...LANGUAGES],
-    }));
-})();
 
 export interface HighlightOptions {
   /** The rest of the fence's info string; `notwoslash` skips the check. */
@@ -110,25 +109,51 @@ export interface HighlightOptions {
   readonly copy?: boolean;
 }
 
+/** `code` as highlighted HTML, in a block with a copy button by default. */
+export type Highlight = (
+  code: string,
+  lang: string | null | undefined,
+  options?: HighlightOptions
+) => string;
+
 /** One glyph per state of the copy button; CSS shows the current one. */
 const glyph = (svg: string, state: string) =>
   svg.replace('<svg', () => `<svg data-glyph="${state}" aria-hidden="true"`);
 
 const COPY_BUTTON = `<button type="button" class="code-copy" aria-label="Copy code" title="Copy code">${glyph(Copy, 'idle')}${glyph(Check, 'done')}${glyph(X, 'failed')}</button>`;
 
-/** `code` as highlighted HTML, in a block with a copy button by default. */
+/**
+ * The highlighter for the whole build, loaded once. Loading is async, the
+ * highlighting itself is not, which mdsvex's highlight option requires.
+ */
+export const loadHighlighter = (() => {
+  let loaded: Promise<Highlight> | undefined;
+  const load = async (): Promise<Highlight> => {
+    const shiki = await createHighlighter({
+      themes: Object.values(THEMES),
+      langs: [...LANGUAGES],
+    });
+    return (code, lang, {meta, copy = true} = {}) => {
+      const html = shiki.codeToHtml(code.trimEnd(), {
+        lang: languageOf(lang),
+        themes: THEMES,
+        defaultColor: false,
+        meta: meta ? {__raw: meta} : {},
+        transformers: [twoslash],
+      });
+      return copy
+        ? `<div class="code-block">${html}${COPY_BUTTON}</div>`
+        : html;
+    };
+  };
+  return () => (loaded ??= load());
+})();
+
+/** `code` as highlighted HTML, for code that runs before the highlighter is loaded. */
 export async function highlight(
   code: string,
   lang: string | null | undefined,
-  {meta, copy = true}: HighlightOptions = {}
+  options: HighlightOptions = {}
 ): Promise<string> {
-  const highlighter = await shared();
-  const html = highlighter.codeToHtml(code.trimEnd(), {
-    lang: languageOf(lang),
-    themes: THEMES,
-    defaultColor: false,
-    meta: meta ? {__raw: meta} : {},
-    transformers: [twoslash],
-  });
-  return copy ? `<div class="code-block">${html}${COPY_BUTTON}</div>` : html;
+  return (await loadHighlighter())(code, lang, options);
 }

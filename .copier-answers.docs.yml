@@ -1,0 +1,23 @@
+# Answers for the svelte-docs-template; `copier update` reads them. Change
+# an answer with `copier update --data key=value`, never by hand.
+_commit: 36d9bec
+_src_path: ../svelte-docs-template
+package_name: '@appulsauce/snap-guides'
+project_name: snap-guides
+description: 'Alignment snapping with guide lines for node editors and canvases: a
+    framework-free core over plain boxes, and an adapter for Svelte Flow (xyflow).'
+github_repo: KaiErikNiermann/snap-guides
+default_branch: main
+site_url: https://kaierikniermann.github.io/snap-guides/
+docs_dir: docs
+library_dependency: workspace
+library_build: pnpm --dir .. run build
+install_command: pnpm add @appulsauce/snap-guides
+has_api: true
+api_entries:
+    src/core/index.ts: '@appulsauce/snap-guides'
+    src/xyflow-svelte/index.ts: '@appulsauce/snap-guides/xyflow-svelte'
+api_tsconfig: tsconfig.json
+twoslash: true
+pages_workflow: false
+dev_port: 5175

@@ -6,14 +6,11 @@ import adapter from '@sveltejs/adapter-static';
 import {sveltekit} from '@sveltejs/kit/vite';
 import {vitePreprocess} from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
-import {escapeSvelte, mdsvex, type MdsvexOptions} from 'mdsvex';
-import rehypeSlug from 'rehype-slug';
-import type {PreprocessorGroup} from 'svelte/compiler';
-import type {Root} from 'hast';
-import {visit} from 'unist-util-visit';
+import {mdsvex} from 'mdsvex';
 import {defineConfig, type Plugin} from 'vite';
 
-import {highlight} from './highlight.ts';
+import {loadHighlighter} from './highlight.ts';
+import site from './src/lib/site.json' with {type: 'json'};
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
@@ -31,63 +28,23 @@ function basePath(): '' | `/${string}` {
 
 const BASE = basePath();
 
-/**
- * Markdown links are written from the site root (`/docs/guide/search`);
- * this puts the base path in front, so they work when the site is served
- * from a subfolder. The prerender crawl fails the build on any that break.
- */
-function prefixLinks(tree: Root): void {
-  visit(tree, 'element', (node) => {
-    const href = node.properties['href'];
-    if (typeof href === 'string' && /^\/(?!\/)/.test(href)) {
-      node.properties['href'] = `${BASE}${href}`;
-    }
-  });
-}
-
-const rehypeBaseLinks = () => prefixLinks;
+// mdsvex's highlight option must be synchronous; loading shiki is not.
+const highlight = await loadHighlighter();
 
 /**
- * Puts each table in a box that scrolls sideways on its own, so a table
- * wider than a phone does not make the whole page scroll. The table keeps
- * `display: table` (and its semantics); only the wrapper scrolls.
+ * Markdown pages. Links written from the site root (`/docs/quickstart`) get
+ * the base path in front, so they work when the site is served from a
+ * subfolder; the prerender crawl fails the build on any that break. Tables
+ * render through `#lib/markdown.ts`.
  */
-function wrapTables(tree: Root): void {
-  visit(tree, 'element', (node, index, parent) => {
-    if (!parent || index === undefined || node.tagName !== 'table') return;
-    parent.children[index] = {
-      type: 'element',
-      tagName: 'div',
-      properties: {className: ['table-scroll']},
-      children: [node],
-    };
-    return 'skip';
-  });
-}
-
-const rehypeScrollTables = () => wrapTables;
-
-const mdsvexOptions: MdsvexOptions = {
+const markdown = mdsvex({
   extensions: ['.md'],
-  highlight: {
-    highlighter: async (code, lang, meta) =>
-      `{@html \`${escapeSvelte(await highlight(code, lang, meta ? {meta} : {}))}\`}`,
-  },
-  rehypePlugins: [rehypeSlug, rehypeBaseLinks, rehypeScrollTables],
-};
-
-/**
- * mdsvex 0.12 puts a document's frontmatter in `<script context="module">`,
- * which Svelte 5 deprecates and warns about for every page; mdsvex 1.x writes
- * `<script module>` but is a rewrite (see .upstream-issues). This rewrites the
- * one tag mdsvex adds, after it runs; drop it with the move to mdsvex 1.
- */
-const moduleScript = (): PreprocessorGroup => ({
-  name: 'mdsvex-module-script',
-  markup: ({content, filename}) =>
-    filename?.endsWith('.md')
-      ? {code: content.replace('<script context="module">', '<script module>')}
-      : undefined,
+  heading_ids: true,
+  smart_punctuation: true,
+  links: {base: BASE},
+  components: '#lib/markdown.ts',
+  highlight: (code, {lang, meta, inline}) =>
+    inline ? null : highlight(code, lang, {meta}),
 });
 
 const QUERY = '?highlight';
@@ -173,10 +130,7 @@ function highlightImports(): Plugin {
       const lang = path.extname(file).slice(1);
       const neighbours = lang === 'ts' ? await localImports(file, source) : [];
       for (const n of neighbours) this.addWatchFile(n.file);
-      const html = await highlight(
-        withNeighbours(file, source, neighbours),
-        lang
-      );
+      const html = highlight(withNeighbours(file, source, neighbours), lang);
       return `export default ${JSON.stringify(html)};`;
     },
   };
@@ -186,20 +140,29 @@ function highlightImports(): Plugin {
 // store) resolve outside this directory; the dev server only serves files
 // under the roots it is told about.
 const linked = await Promise.all(
-  [
-    'node_modules/@appulsauce/snap-guides',
-    'node_modules/@appulsauce/ninja-keys',
-    'node_modules/catsearch',
-  ].map((dir) => realpath(path.join(root, dir)))
+  [site.package, '@appulsauce/ninja-keys', 'catsearch'].map((dir) =>
+    realpath(path.join(root, 'node_modules', dir))
+  )
 );
 
 export default defineConfig({
   plugins: [
     highlightImports(),
     tailwindcss(),
+    markdown,
     sveltekit({
       extensions: ['.svelte', '.md'],
-      preprocess: [vitePreprocess(), mdsvex(mdsvexOptions), moduleScript()],
+      preprocess: [vitePreprocess()],
+      compilerOptions: {
+        // Highlighted code is a <pre tabindex="0">, so a keyboard can scroll
+        // a block wider than the page; in a Markdown page Svelte sees it as
+        // markup and flags the tabindex.
+        warningFilter: ({code, filename}) =>
+          !(
+            code === 'a11y_no_noninteractive_tabindex' &&
+            filename?.endsWith('.md')
+          ),
+      },
       // Runes for the site's own components; packages compile as they ship.
       dynamicCompileOptions: ({filename}) =>
         filename.startsWith(path.join(root, 'src') + path.sep)
@@ -216,7 +179,7 @@ export default defineConfig({
     }),
   ],
   server: {
-    port: 5175,
+    port: site.devPort,
     fs: {allow: [root, path.join(root, '..', 'examples'), ...linked]},
   },
 });

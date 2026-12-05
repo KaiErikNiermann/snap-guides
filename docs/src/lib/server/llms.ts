@@ -16,9 +16,9 @@ import path from 'node:path';
 import {Lexer, type Token, type Tokens} from 'marked';
 
 import library from '../../../../package.json';
-import type {ApiEntry, ApiReference} from '../api.ts';
+import type {ApiEntry, ApiReference} from '../api/model.ts';
+import {apiReference} from '../api/reference.server.ts';
 import {NAV, type NavPage} from '../nav.ts';
-import {apiReference} from './api.ts';
 import {sourceFile, sourceFor} from './sources.ts';
 
 /** Where the site is published; links in the files point there. */
@@ -28,7 +28,6 @@ const SITE = library.homepage;
 const siteUrl = (route: string): string =>
   new URL(route.replace(/^\//, ''), SITE).href;
 
-const FRONTMATTER = /^---\n[\s\S]*?\n---\n/;
 const HIGHLIGHT_IMPORT = /import (\w+) from '([^']+)\?highlight';/g;
 const DEMO_SOURCE = /\{file: '([^']+)', html: (\w+)\}/g;
 const SITE_LINK = /\]\((\/[^)\s]*)\)/g;
@@ -125,10 +124,9 @@ async function pageText(page: NavPage): Promise<string> {
   const file = sourceFile(page.path);
   const source = sourceFor(page.path);
   if (source === undefined) throw new Error(`no Markdown for ${page.path}`);
-  const markdown = source.replace(FRONTMATTER, '');
-  const files = await highlightedFiles(file, markdown);
+  const files = await highlightedFiles(file, source);
   const text = new Lexer()
-    .lex(markdown)
+    .lex(source)
     .map((token) => tokenText(token, file, files))
     .join('')
     .trim();

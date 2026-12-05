@@ -1,0 +1,10 @@
+{
+  "name": "snap-guides",
+  "package": "@appulsauce/snap-guides",
+  "description": "Alignment snapping with guide lines for node editors and canvases: a framework-free core over plain boxes, and an adapter for Svelte Flow (xyflow).",
+  "install": "pnpm add @appulsauce/snap-guides",
+  "repository": "https://github.com/KaiErikNiermann/snap-guides",
+  "branch": "main",
+  "url": "https://kaierikniermann.github.io/snap-guides/",
+  "devPort": 5175
+}

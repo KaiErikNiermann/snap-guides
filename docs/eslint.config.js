@@ -62,7 +62,11 @@ export default defineConfig([
   {
     // Build tooling: reads the site's own files, and Vite's plugin hooks
     // take their context as `this`.
-    files: ['vite.config.ts', 'highlight.ts', 'src/lib/server/api.ts'],
+    files: [
+      'vite.config.ts',
+      'highlight.ts',
+      'src/lib/api/reference.server.ts',
+    ],
     rules: {
       'security/detect-non-literal-fs-filename': 'off',
       'unicorn/no-this-outside-of-class': 'off',
@@ -112,12 +116,5 @@ export default defineConfig([
       'css/relative-font-units': ['error', {allowUnits: ['rem', 'em']}],
       'css/font-family-fallbacks': 'error',
     },
-  },
-  {
-    // The examples' stylesheet is CSS a reader copies into their own page,
-    // which has no layer order of its own to fit into.
-    files: ['src/lib/examples/*.css'],
-    language: 'css/css',
-    rules: {'css/use-layers': 'off'},
   },
 ]);
