@@ -3,6 +3,6 @@
  * framework or DOM. Adapters (`@appulsauce/snap-guides/xyflow-svelte`) feed it
  * the boxes of a particular editor and draw its guides.
  */
-export { EPSILON, boxPoints, createSnapper, roundCoordinate, snapBoxes, unionBox, type Snapper } from "./snap.js";
+export { EPSILON, boxPoints, createSnapper, roundCoordinate, snapBoxes, snapResize, unionBox, type Snapper } from "./snap.js";
 export { GUIDE_MARKS, crossPath, gapKey, gapPath, guideDash, guideDashArray, guideEnds, guideKey } from "./draw.js";
-export type { Axis, Box, GapGuide, Guide, Role, SnapOptions, SnapPoint, SnapResult, Vec } from "./types.js";
+export type { Axis, Box, GapGuide, Guide, ResizeHandle, ResizeResult, Role, SnapOptions, SnapPoint, SnapResult, Vec } from "./types.js";

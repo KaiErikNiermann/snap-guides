@@ -12,8 +12,8 @@
  * filter, hysteresis for a held snap, and dropping a centre guide that edge
  * guides on both sides already explain.
  */
-import { blocksAround, gapGuides, gapTargets, type GapTarget } from "./gaps.js";
-import type { Axis, Box, Guide, Role, SnapOptions, SnapPoint, SnapResult, Vec } from "./types.js";
+import { blocksAround, gapGuides, gapTargets, type GapEdge, type GapTarget } from "./gaps.js";
+import type { Axis, Box, Guide, ResizeHandle, ResizeResult, Role, SnapOptions, SnapPoint, SnapResult, Vec } from "./types.js";
 
 /**
  * Coordinates closer than this many screen pixels are the same coordinate: the
@@ -137,12 +137,17 @@ const best = (candidates: readonly Candidate[]): Candidate | undefined => {
   return winner;
 };
 
-/** `boxPoints` indices of the corner on a box's low and high edge along each axis. */
-const EDGE_POINT = { x: { low: 0, high: 1 }, y: { low: 0, high: 2 } } as const;
+/** `boxPoints` indices of the two corners on a box's low and high edge along each axis. */
+const EDGE_POINTS = {
+  x: { low: [0, 2], high: [1, 3] },
+  y: { low: [0, 1], high: [2, 3] },
+} as const satisfies Record<Axis, Record<GapEdge, readonly [number, number]>>;
 
-/** A gap target as a candidate: the moving edge's corner to the target coordinate. */
-const gapCandidate = (points: readonly SnapPoint[], t: GapTarget): Candidate[] => {
-  const index = EDGE_POINT[t.axis][t.edge];
+/** The two corners of `points` (a box's `boxPoints`) on its `edge` along `axis`. */
+const edgePoints = (points: readonly SnapPoint[], axis: Axis, edge: GapEdge): SnapPoint[] => EDGE_POINTS[axis][edge].flatMap((i) => points[i] ?? []);
+
+/** A gap target as a candidate: the point at `index` of `points` (on the target's edge) to the target coordinate. */
+const gapCandidate = (points: readonly SnapPoint[], t: GapTarget, index: number): Candidate[] => {
   const from = points[index];
   if (!from) return [];
   const to: SnapPoint = { ...from, [t.axis]: t.at, role: "edge" };
@@ -166,9 +171,9 @@ const alongGuide = (axis: Axis, points: readonly Vec[], tolerance: number): Vec[
   return [...seen.values()].toSorted((a, b) => a[across] - b[across]);
 };
 
-/** Guides through every exact alignment of the (already snapped) moving points. */
+/** Guides through every exact alignment of the (already snapped) moving points on each axis. */
 const buildGuides = (
-  moving: readonly SnapPoint[],
+  movingOn: (axis: Axis) => readonly SnapPoint[],
   references: readonly SnapPoint[],
   clusterBreak: number,
   sameRole: boolean,
@@ -182,7 +187,7 @@ const buildGuides = (
     // The nearest cluster decides which reference boxes take part; every
     // aligned point of those boxes then goes on the guide, so it spans them
     // whole rather than stopping at the nearest corners.
-    const exact = collect(moving, references, axis, tolerance, sameRole);
+    const exact = collect(movingOn(axis), references, axis, tolerance, sameRole);
     const near = nearestCluster(exact, clusterBreak);
     const boxes = new Set(near.map((c) => c.to.id).filter((id) => id !== undefined));
     const aligned = exact.filter((c) => near.includes(c) || (c.to.id !== undefined && boxes.has(c.to.id)));
@@ -237,9 +242,79 @@ export interface Snapper {
    * share an `id` with a moving box, are ignored.
    */
   snap: (moving: Box | readonly Box[], references: readonly Box[], zoom?: number) => SnapResult;
+  /**
+   * Snap the edges `handle` drags of `box`, which is being resized, to
+   * `references`: only those edges move, by alignment with the references'
+   * points and by the gap rules, and never past the opposite edge. Call it on
+   * every move of one resize gesture with the unsnapped box, as with `snap`.
+   *
+   * Throws a RangeError for a non-finite `box`, a `zoom` that is not a
+   * positive finite number, or a `handle` that names no edge or names one
+   * other than `"low"` or `"high"`.
+   */
+  resize: (box: Box, handle: ResizeHandle, references: readonly Box[], zoom?: number) => ResizeResult;
   /** Forget the held snap; call it when the gesture ends. */
   reset: () => void;
 }
+
+const isEdge = (value: unknown): value is GapEdge => value === "low" || value === "high";
+
+/** Checks a resize handle and returns its edge on each axis (`undefined` where it drags none). */
+const handleEdges = (handle: ResizeHandle): Record<Axis, GapEdge | undefined> => {
+  const edges = { x: handle.x, y: handle.y };
+  for (const axis of AXES) {
+    const edge: unknown = edges[axis];
+    if (edge !== undefined && !isEdge(edge)) throw new RangeError(`snap-guides: a resize handle's ${axis} must be "low" or "high", got ${JSON.stringify(edge)}`);
+  }
+  if (edges.x === undefined && edges.y === undefined) throw new RangeError("snap-guides: a resize handle must drag an edge on x, y or both");
+  return edges;
+};
+
+/** `box` with the edges `edges` names moved by `by` (never past the opposite edge) and the others kept. */
+const stretch = (box: Box, edges: Record<Axis, GapEdge | undefined>, by: Vec): Box => {
+  const along = (low: number, size: number, edge: GapEdge | undefined, d: number): [number, number] => {
+    switch (edge) {
+      case undefined: {
+        return [low, size];
+      }
+      // Float rounding can put a target an ulp past the fixed edge; the
+      // dragged edge stops at it rather than turning the box inside out.
+      case "low": {
+        const moved = Math.min(low + d, low + size);
+        return [moved, low + size - moved];
+      }
+      case "high": {
+        return [low, Math.max(size + d, 0)];
+      }
+    }
+  };
+  const [x, width] = along(box.x, box.width, edges.x, by.x);
+  const [y, height] = along(box.y, box.height, edges.y, by.y);
+  return { ...box, x, y, width, height };
+};
+
+const checkZoom = (zoom: number): void => {
+  if (!(Number.isFinite(zoom) && zoom > 0)) throw new RangeError(`snap-guides: zoom must be a positive finite number, got ${String(zoom)}`);
+};
+
+/**
+ * Gap targets come from the boxes beside the moving one, and which boxes
+ * those are depends on where it ends up, on both axes. So the offset is
+ * solved again from the neighbours at the snapped position until it stops
+ * changing: then snapping the result again finds the same neighbours and
+ * every axis already exact (idempotence). A scene that has not settled after
+ * a few rounds snaps by alignment alone.
+ */
+const settle = (gaps: boolean, solve: (withGaps: boolean, offset: Vec) => Vec): Vec => {
+  let offset: Vec = { x: 0, y: 0 };
+  for (let round = 0; ; round++) {
+    const withGaps = gaps && round < GAP_ROUNDS;
+    const next = solve(withGaps, offset);
+    const settled = next.x === offset.x && next.y === offset.y;
+    offset = next;
+    if (!withGaps || settled) return offset;
+  }
+};
 
 /** A snapper for one gesture at a time, with hysteresis between calls. */
 export const createSnapper = (options: SnapOptions = {}): Snapper => {
@@ -248,16 +323,21 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
   const none = { x: undefined, y: undefined } as const;
   let held: Record<Axis, Held | undefined> = none;
 
+  /**
+   * The offset on `axis` for `points`. With `keep`, only targets whose
+   * coordinate it accepts count (a resized edge stays on its side).
+   */
   const offsetOn = (
     axis: Axis,
     points: readonly SnapPoint[],
     references: readonly SnapPoint[],
     gaps: readonly Candidate[],
     scale: number,
+    keep: (at: number) => boolean = () => true,
   ): number | null => {
     const tolerance = EPSILON / scale;
     const reach = opts.threshold / scale + tolerance;
-    const candidates = [...collect(points, references, axis, reach, sameRole), ...gaps.filter((c) => Math.abs(c.offset) <= reach)];
+    const candidates = [...collect(points, references, axis, reach, sameRole), ...gaps.filter((c) => Math.abs(c.offset) <= reach)].filter((c) => keep(c.to[axis]));
     // An axis already exactly aligned stays put (snapping is idempotent);
     // otherwise the nearest cluster's smallest offset wins.
     const aligned = candidates.filter((c) => Math.abs(c.offset) <= tolerance);
@@ -270,6 +350,7 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
     const from = previous ? points[previous.index] : undefined;
     const stillThere =
       previous &&
+      keep(previous.at) &&
       (previous.gap
         ? gaps.some((c) => c.index === previous.index && Math.abs(c.to[axis] - previous.at) <= tolerance)
         : references.some((r) => r.role === previous.role && Math.abs(r[axis] - previous.at) <= tolerance));
@@ -286,46 +367,79 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
     return null;
   };
 
+  /** The finite references other than the moving boxes, normalised, and their points. */
+  const scene = (moving: readonly Box[], references: readonly Box[]): { others: Box[]; targets: SnapPoint[] } => {
+    const movingIds = new Set(moving.map((b) => b.id).filter((id) => id !== undefined));
+    const others = references.filter((r) => isFiniteBox(r) && (r.id === undefined || !movingIds.has(r.id))).map((r) => normalize(r));
+    return { others, targets: others.flatMap((r) => boxPoints(r, opts.centers)) };
+  };
+
   return {
     snap: (moving, references, zoom = 1) => {
-      if (!(Number.isFinite(zoom) && zoom > 0)) throw new RangeError(`snap-guides: zoom must be a positive finite number, got ${String(zoom)}`);
+      checkZoom(zoom);
       const movingBoxes = isBox(moving) ? [moving] : moving;
       if (movingBoxes.some((b) => !isFiniteBox(b))) throw new RangeError("snap-guides: a moving box has a non-finite coordinate or size");
       const box = unionBox(movingBoxes);
-      const movingIds = new Set(movingBoxes.map((b) => b.id).filter((id) => id !== undefined));
-      const others = references.filter((r) => isFiniteBox(r) && (r.id === undefined || !movingIds.has(r.id))).map((r) => normalize(r));
-      const targets = others.flatMap((r) => boxPoints(r, opts.centers));
+      const { others, targets } = scene(movingBoxes, references);
       const points = boxPoints(box, opts.centers);
       const tolerance = EPSILON / zoom;
-      // Gap targets come from the boxes beside the moving one, and which
-      // boxes those are depends on where it ends up, on both axes. So the
-      // offset is solved again from the neighbours at the snapped position
-      // until it stops changing: then snapping the result again finds the
-      // same neighbours and every axis already exact (idempotence). A scene
-      // that has not settled after a few rounds snaps by alignment alone.
       const before = held;
-      const solve = (withGaps: boolean, at: Box): Vec => {
+      const offset = settle(opts.gaps, (withGaps, by) => {
         held = before;
+        const at = translate(box, by);
         const blocks = withGaps ? blocksAround(at, others, tolerance) : [];
-        const gapsOn = (axis: Axis): Candidate[] => gapTargets(at, blocks, axis, tolerance).flatMap((t) => gapCandidate(points, t));
+        const gapsOn = (axis: Axis): Candidate[] => gapTargets(at, blocks, axis, tolerance).flatMap((t) => gapCandidate(points, t, EDGE_POINTS[axis][t.edge][0]));
         return {
           x: offsetOn("x", points, targets, gapsOn("x"), zoom) ?? 0,
           y: offsetOn("y", points, targets, gapsOn("y"), zoom) ?? 0,
         };
-      };
-      let offset: Vec = { x: 0, y: 0 };
-      for (let round = 0; ; round++) {
-        const withGaps = opts.gaps && round < GAP_ROUNDS;
-        const next = solve(withGaps, translate(box, offset));
-        const settled = next.x === offset.x && next.y === offset.y;
-        offset = next;
-        if (!withGaps || settled) break;
-      }
+      });
       const moved = translate(box, offset);
+      const movedPoints = boxPoints(moved, opts.centers);
       return {
         offset,
-        guides: buildGuides(boxPoints(moved, opts.centers), targets, opts.clusterBreak / zoom, sameRole, tolerance),
+        guides: buildGuides(() => movedPoints, targets, opts.clusterBreak / zoom, sameRole, tolerance),
         gaps: opts.gaps ? gapGuides(moved, blocksAround(moved, others, tolerance), tolerance) : [],
+      };
+    },
+    resize: (input, handle, references, zoom = 1) => {
+      checkZoom(zoom);
+      if (!isFiniteBox(input)) throw new RangeError("snap-guides: the resized box has a non-finite coordinate or size");
+      const edges = handleEdges(handle);
+      const box = normalize(input);
+      const { others, targets } = scene([box], references);
+      // Only the corners on a dragged edge move; the centre moves by half and
+      // is left out, as in Excalidraw's resize snapping.
+      const points = boxPoints(box, false);
+      const tolerance = EPSILON / zoom;
+      const before = held;
+      const offset = settle(opts.gaps, (withGaps, by) => {
+        held = before;
+        const at = stretch(box, edges, by);
+        const blocks = withGaps ? blocksAround(at, others, tolerance) : [];
+        const on = (axis: Axis): number => {
+          const edge = edges[axis];
+          if (edge === undefined) return 0;
+          const moving = edgePoints(points, axis, edge);
+          // The opposite edge stays put, so the dragged one may meet it but not cross it.
+          const fixed = edgePoints(points, axis, edge === "high" ? "low" : "high")[0]?.[axis] ?? 0;
+          const keep = (target: number): boolean => (edge === "high" ? target >= fixed : target <= fixed);
+          const gaps = gapTargets(at, blocks, axis, tolerance, edge).flatMap((t) => gapCandidate(moving, t, 0));
+          return offsetOn(axis, moving, targets, gaps, zoom, keep) ?? 0;
+        };
+        return { x: on("x"), y: on("y") };
+      });
+      const resized = stretch(box, edges, offset);
+      const resizedPoints = boxPoints(resized, false);
+      const movingOn = (axis: Axis): SnapPoint[] => {
+        const edge = edges[axis];
+        return edge === undefined ? [] : edgePoints(resizedPoints, axis, edge);
+      };
+      return {
+        box: normalize(resized),
+        offset,
+        guides: buildGuides(movingOn, targets, opts.clusterBreak / zoom, sameRole, tolerance),
+        gaps: opts.gaps ? gapGuides(resized, blocksAround(resized, others, tolerance), tolerance) : [],
       };
     },
     reset: () => {
@@ -340,3 +454,11 @@ export const snapBoxes = (
   references: readonly Box[],
   options: SnapOptions & { readonly zoom?: number } = {},
 ): SnapResult => createSnapper(options).snap(moving, references, options.zoom);
+
+/** One-off resize snap with no memory between calls; use `createSnapper` during a resize gesture. */
+export const snapResize = (
+  box: Box,
+  handle: ResizeHandle,
+  references: readonly Box[],
+  options: SnapOptions & { readonly zoom?: number } = {},
+): ResizeResult => createSnapper(options).resize(box, handle, references, options.zoom);

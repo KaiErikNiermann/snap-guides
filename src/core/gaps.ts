@@ -49,7 +49,7 @@ interface Sides {
 }
 
 /** Which edge of the moving box a gap target places. */
-type GapEdge = "low" | "high";
+export type GapEdge = "low" | "high";
 
 /**
  * Where one edge of the moving box should go on `axis` for one gap rule.
@@ -224,40 +224,61 @@ interface Spacing {
  * continuing the gap of the two nearest boxes on either side, and centring
  * between the nearest on each side. Gaps no wider than `tolerance` are left to
  * edge snapping, which already lines touching boxes up.
+ *
+ * With `stretch`, only that edge of the box moves (a resize), as in Graphite's
+ * spacing rules: a gap continues only from the moving side, and centring
+ * places the moving edge so its gap matches the one on the fixed side. A
+ * place that would turn the box inside out is not offered.
  */
-const spacings = (along: Extent, sides: Sides, tolerance: number): Spacing[] => {
+const spacings = (along: Extent, sides: Sides, tolerance: number, stretch?: GapEdge): Spacing[] => {
   const result: Spacing[] = [];
   const width = along.high - along.low;
   const [lowFirst, lowSecond] = sides.low;
   const [highFirst, highSecond] = sides.high;
-  if (lowFirst && lowSecond) {
+  const moves = (edge: GapEdge): boolean => stretch === undefined || stretch === edge;
+  // A stretched edge stays on its own side of the fixed one.
+  const fits = (edge: GapEdge, at: number): boolean => stretch === undefined || (edge === "low" ? at <= along.high + tolerance : at >= along.low - tolerance);
+  if (lowFirst && lowSecond && moves("low")) {
     const length = lowFirst.along.low - lowSecond.along.high;
-    if (length > tolerance)
-      result.push({ kind: "continue", edge: "low", at: lowFirst.along.high + length, length, near: along.low - lowFirst.along.high, pairs: [[lowSecond, lowFirst], [lowFirst, "moving"]] });
+    const at = lowFirst.along.high + length;
+    if (length > tolerance && fits("low", at)) result.push({ kind: "continue", edge: "low", at, length, near: along.low - lowFirst.along.high, pairs: [[lowSecond, lowFirst], [lowFirst, "moving"]] });
   }
-  if (highFirst && highSecond) {
+  if (highFirst && highSecond && moves("high")) {
     const length = highSecond.along.low - highFirst.along.high;
-    if (length > tolerance)
-      result.push({ kind: "continue", edge: "high", at: highFirst.along.low - length, length, near: highFirst.along.low - along.high, pairs: [["moving", highFirst], [highFirst, highSecond]] });
+    const at = highFirst.along.low - length;
+    if (length > tolerance && fits("high", at)) result.push({ kind: "continue", edge: "high", at, length, near: highFirst.along.low - along.high, pairs: [["moving", highFirst], [highFirst, highSecond]] });
   }
   if (lowFirst && highFirst) {
-    const length = (highFirst.along.low - lowFirst.along.high - width) / 2;
-    if (length > tolerance)
-      result.push({
-        kind: "center",
-        edge: "low",
-        at: lowFirst.along.high + length,
-        length,
-        near: Math.min(along.low - lowFirst.along.high, highFirst.along.low - along.high),
-        pairs: [[lowFirst, "moving"], ["moving", highFirst]],
-      });
+    const centre = centring(along, width, lowFirst, highFirst, stretch);
+    if (centre.length > tolerance && fits(centre.edge, centre.at)) result.push({ kind: "center", ...centre, pairs: [[lowFirst, "moving"], ["moving", highFirst]] });
   }
   return result;
 };
 
-/** Where the gap rules would place the moving box's edges on `axis`. */
-export const gapTargets = (moving: Box, blocks: readonly Block[], axis: Axis, tolerance: number): GapTarget[] =>
-  spacings(extent(moving, axis), neighbours(selfOf(moving, axis), blocks, axis, tolerance), tolerance).map((s) => ({
+/** Where centring between `before` and `after` puts the moving edge, and the gap it makes on each side. */
+const centring = (along: Extent, width: number, before: Neighbour, after: Neighbour, stretch?: GapEdge): Pick<Spacing, "edge" | "at" | "length" | "near"> => {
+  switch (stretch) {
+    case undefined: {
+      const length = (after.along.low - before.along.high - width) / 2;
+      return { edge: "low", at: before.along.high + length, length, near: Math.min(along.low - before.along.high, after.along.low - along.high) };
+    }
+    case "high": {
+      const length = along.low - before.along.high;
+      return { edge: "high", at: after.along.low - length, length, near: after.along.low - along.high };
+    }
+    case "low": {
+      const length = after.along.low - along.high;
+      return { edge: "low", at: before.along.high + length, length, near: along.low - before.along.high };
+    }
+  }
+};
+
+/**
+ * Where the gap rules would place the moving box's edges on `axis`; with
+ * `stretch`, where they would place that one edge of a box being resized.
+ */
+export const gapTargets = (moving: Box, blocks: readonly Block[], axis: Axis, tolerance: number, stretch?: GapEdge): GapTarget[] =>
+  spacings(extent(moving, axis), neighbours(selfOf(moving, axis), blocks, axis, tolerance), tolerance, stretch).map((s) => ({
     axis,
     edge: s.edge,
     at: s.at,

@@ -76,6 +76,21 @@ export interface SnapResult {
   readonly gaps: readonly GapGuide[];
 }
 
+/**
+ * The edges a resize handle drags: on each axis it names, the box's low edge
+ * (left, top) or high edge (right, bottom), of the box with its sizes made
+ * non-negative. A corner handle names both axes, a side handle one.
+ */
+export interface ResizeHandle {
+  readonly x?: "low" | "high";
+  readonly y?: "low" | "high";
+}
+
+export interface ResizeResult extends SnapResult {
+  /** The box with its dragged edges snapped (sizes non-negative); `offset` is how far each dragged edge moved. */
+  readonly box: Box;
+}
+
 /** Every distance here is in screen pixels; `snap` divides by the zoom it is given. */
 export interface SnapOptions {
   /** How close a point must come to snap. Default 8 (as in Excalidraw). */
