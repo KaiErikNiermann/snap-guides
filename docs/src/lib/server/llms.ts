@@ -99,6 +99,9 @@ function tokenText(
   if (token.type !== 'code' && raw.startsWith('<Demo')) {
     return demoSources(raw, files) + trailing(token.raw);
   }
+  // A Concepts figure is a picture to drag; the prose beside it says the
+  // same in words, so the text form leaves it out.
+  if (token.type !== 'code' && raw.startsWith('<Figure ')) return '';
   if (token.type !== 'code' && /^<[A-Z]/.test(raw)) {
     throw new Error(`${file}: no plain-text form for ${raw.slice(0, 40)}`);
   }

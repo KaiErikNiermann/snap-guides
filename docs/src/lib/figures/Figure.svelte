@@ -1,0 +1,575 @@
+<!--
+  One figure on the Concepts page: a small scene drawn in SVG (sharp at any
+  pixel ratio), snapped by the real core. It opens already snapped, with the
+  unsnapped box dashed behind, so it reads as a still picture; drag the
+  accented box (or its edges, in a resize figure) to try it, or focus it and
+  use the arrow keys. Each figure shows only what its section is about: the
+  page passes the overlays and settings it wants, nothing else is drawn.
+-->
+<script lang="ts">
+  import {
+    guideMarks,
+    type Box,
+    type ResizeHandle,
+    type SnapOptions,
+    type Vec,
+  } from '@appulsauce/snap-guides';
+
+  import {untrack} from 'svelte';
+
+  import Icon from '../components/Icon.svelte';
+  import {
+    FigureSnapper,
+    handleAt,
+    handleCursor,
+    linesOn,
+    moved,
+    snapPoints,
+    split,
+    stretched,
+    type FigureProps,
+  } from './figure.ts';
+
+  let {
+    boxes,
+    width = 640,
+    height = 240,
+    mode = 'move',
+    options = {},
+    lock,
+    points = false,
+    reach,
+    settings = [],
+    describe,
+    handle: opening,
+    only,
+    release: showRelease = false,
+    focus,
+    label,
+  }: FigureProps = $props();
+
+  const initial = (): Record<string, unknown> => ({zoom: 1, ...options});
+  let values = $state<Record<string, unknown>>(initial());
+
+  const scene = $derived(split(boxes));
+  const snapOptions = $derived.by((): SnapOptions => {
+    const rest = Object.entries(values).filter(([key]) => key !== 'zoom');
+    return Object.fromEntries(rest) as SnapOptions;
+  });
+  const zoom = $derived(Number(values['zoom'] ?? 1));
+
+  const clamp = (v: number, span: number, total: number): number =>
+    Math.min(Math.max(v, 0), Math.max(total - span, 0));
+
+  // World units shown, centred on the scene's middle, narrower as it zooms.
+  const view = $derived.by(() => {
+    const w = width / zoom;
+    const h = height / zoom;
+    // At zoom 1 the scene fills the figure; zoomed in, it closes in on
+    // `focus` without leaving the scene's own bounds.
+    const at = focus ?? {x: width / 2, y: height / 2};
+    return {
+      w,
+      h,
+      x: zoom >= 1 ? clamp(at.x - w / 2, w, width) : (width - w) / 2,
+      y: zoom >= 1 ? clamp(at.y - h / 2, h, height) : (height - h) / 2,
+    };
+  });
+
+  let svgWidth = $state(untrack(() => width));
+  /** Screen px per world unit: what the snapper takes as its zoom. */
+  const scale = $derived(svgWidth / view.w);
+  const px = (n: number): number => n / scale;
+
+  const snapper = $derived(new FigureSnapper(snapOptions));
+  let raw = $state<Box>(untrack(() => split(boxes).moving));
+  let handle = $state<ResizeHandle | null>(untrack(() => opening ?? null));
+
+  const frame = $derived(
+    snapper.frame(mode, raw, scene.references, scale, handle)
+  );
+
+  /** The moving box as drawn: where a resize keeps it between gestures. */
+  const shown = $derived(frame.box);
+  const offset = $derived(
+    Math.abs(shown.x - raw.x) +
+      Math.abs(shown.y - raw.y) +
+      Math.abs(shown.width - raw.width) +
+      Math.abs(shown.height - raw.height)
+  );
+
+  const marks = $derived(
+    guideMarks(
+      frame.result.guides.filter((g) => !only || g.axis === only),
+      frame.result.gaps.filter((g) => !only || g.axis === only),
+      scale
+    )
+  );
+
+  // The reach band: the threshold either side of each reference line on
+  // `reach`, and the release distance around the line a snap holds to.
+  const threshold = $derived(snapOptions.threshold ?? 8);
+  const release = $derived(snapOptions.release ?? 1.5);
+  const reachLines = $derived(
+    reach
+      ? [
+          ...new Set(
+            scene.references.flatMap((b) =>
+              linesOn(b, reach, snapOptions.centers !== false)
+            )
+          ),
+        ]
+      : []
+  );
+  const heldLines = $derived(
+    reach
+      ? frame.result.guides.filter((g) => g.axis === reach).map((g) => g.at)
+      : []
+  );
+
+  let drag = $state<{
+    readonly pointer: number;
+    readonly start: Vec;
+    readonly box: Box;
+  } | null>(null);
+  let hover = $state<string>('grab');
+
+  const world = (svg: SVGSVGElement, e: PointerEvent): Vec => {
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return {x: 0, y: 0};
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
+    return {x: p.x, y: p.y};
+  };
+
+  const onpointerdown = (e: PointerEvent): void => {
+    if (mode === 'none' && !(e.target instanceof SVGRectElement)) return;
+    const svg = e.currentTarget as SVGSVGElement;
+    const p = world(svg, e);
+    const grip = mode === 'resize' ? handleAt(shown, p, px(10)) : null;
+    const isOnBox =
+      p.x >= shown.x &&
+      p.x <= shown.x + shown.width &&
+      p.y >= shown.y &&
+      p.y <= shown.y + shown.height;
+    const canStart = mode === 'resize' ? grip !== null : isOnBox;
+    if (!canStart) return;
+    // A gesture starts from what is drawn, as an editor's does.
+    raw = shown;
+    handle = grip;
+    snapper.reset();
+    drag = {pointer: e.pointerId, start: p, box: shown};
+    svg.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+
+  const onpointermove = (e: PointerEvent): void => {
+    const svg = e.currentTarget as SVGSVGElement;
+    const p = world(svg, e);
+    if (!drag || drag.pointer !== e.pointerId) {
+      const grip = mode === 'resize' ? handleAt(shown, p, px(10)) : null;
+      hover = grip ? handleCursor(grip) : 'grab';
+      return;
+    }
+    const d = {x: p.x - drag.start.x, y: p.y - drag.start.y};
+    raw =
+      mode === 'resize' && handle
+        ? stretched(drag.box, handle, d)
+        : moved(drag.box, d, lock);
+  };
+
+  const onpointerup = (e: PointerEvent): void => {
+    if (drag?.pointer === e.pointerId) drag = null;
+  };
+
+  const STEPS: Readonly<Record<string, Vec>> = {
+    ArrowLeft: {x: -1, y: 0},
+    ArrowRight: {x: 1, y: 0},
+    ArrowUp: {x: 0, y: -1},
+    ArrowDown: {x: 0, y: 1},
+  };
+
+  const onkeydown = (e: KeyboardEvent): void => {
+    const step = STEPS[e.key];
+    if (!step || mode !== 'move') return;
+    e.preventDefault();
+    const by = e.shiftKey ? 10 : 1;
+    raw = moved(raw, {x: step.x * by, y: step.y * by}, lock);
+  };
+
+  const reset = (): void => {
+    values = initial();
+    raw = scene.moving;
+    handle = opening ?? null;
+  };
+
+  const measure = (svg: SVGSVGElement) => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) svgWidth = entry.contentRect.width;
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  };
+
+  // With the points drawn, a label sits above the centre point, not on it.
+  const labelAt = $derived(points ? 0.3 : 0.5);
+
+  const num = (n: number): string =>
+    Number.isSafeInteger(n) ? String(n) : n.toFixed(1);
+</script>
+
+<figure class="figure" aria-label={label}>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <svg
+    class="stage"
+    viewBox="{view.x} {view.y} {view.w} {view.h}"
+    role="application"
+    aria-label="{label}: drag the accented box, or focus it and use the arrow keys"
+    tabindex="0"
+    style:cursor={drag ? 'grabbing' : hover}
+    style:--figure-font="{px(12)}px"
+    {@attach measure}
+    {onpointerdown}
+    {onpointermove}
+    {onpointerup}
+    onpointercancel={onpointerup}
+    {onkeydown}
+  >
+    {#each reachLines as at (at)}
+      {@const r = px(threshold)}
+      {@const isHeld = heldLines.includes(at)}
+      {#if reach === 'x'}
+        <rect
+          class="reach"
+          x={at - r}
+          y={view.y}
+          width={r * 2}
+          height={view.h}
+        />
+      {:else}
+        <rect
+          class="reach"
+          x={view.x}
+          y={at - r}
+          width={view.w}
+          height={r * 2}
+        />
+      {/if}
+      {#if showRelease && isHeld}
+        {@const rr = px(threshold * release)}
+        {#if reach === 'x'}
+          <rect
+            class="release"
+            x={at - rr}
+            y={view.y}
+            width={rr * 2}
+            height={view.h}
+          />
+        {:else}
+          <rect
+            class="release"
+            x={view.x}
+            y={at - rr}
+            width={view.w}
+            height={rr * 2}
+          />
+        {/if}
+      {/if}
+    {/each}
+
+    {#each scene.references as box (box.id)}
+      <rect
+        class="box"
+        x={box.x}
+        y={box.y}
+        width={box.width}
+        height={box.height}
+        rx={px(4)}
+      />
+      {#if box.label}
+        <text
+          class="label"
+          x={box.x + box.width / 2}
+          y={box.y + box.height * labelAt}
+        >
+          {box.label}
+        </text>
+      {/if}
+    {/each}
+
+    {#if offset > 1e-9}
+      <rect
+        class="ghost"
+        x={raw.x}
+        y={raw.y}
+        width={raw.width}
+        height={raw.height}
+        rx={px(4)}
+        stroke-dasharray="{px(4)} {px(3)}"
+      />
+    {/if}
+    <rect
+      class="box moving"
+      x={shown.x}
+      y={shown.y}
+      width={shown.width}
+      height={shown.height}
+      rx={px(4)}
+    />
+    {#if scene.moving.label}
+      <text
+        class="label"
+        x={shown.x + shown.width / 2}
+        y={shown.y + shown.height * labelAt}
+      >
+        {scene.moving.label}
+      </text>
+    {/if}
+
+    {#if points}
+      {#each [...scene.references, shown] as box, i (i)}
+        {#each snapPoints(box) as point, j (j)}
+          {#if !point.centre || snapOptions.centers !== false}
+            <circle
+              class={point.centre ? 'point centre' : 'point'}
+              cx={point.p.x}
+              cy={point.p.y}
+              r={px(3)}
+            />
+          {/if}
+        {/each}
+      {/each}
+    {/if}
+
+    <g class="guides">
+      {#each marks as mark (mark.key)}
+        {#if mark.kind === 'line'}
+          <line
+            x1={mark.from.x}
+            y1={mark.from.y}
+            x2={mark.to.x}
+            y2={mark.to.y}
+            stroke-dasharray={mark.dash?.join(' ')}
+          />
+        {:else}
+          <path d={mark.d} />
+        {/if}
+      {/each}
+    </g>
+  </svg>
+
+  <figcaption class="bar">
+    <p class="readout">
+      {describe
+        ? describe({frame, raw, values, scale})
+        : `offset ${num(shown.x - raw.x)}, ${num(shown.y - raw.y)}`}
+    </p>
+    <div class="controls">
+      {#each settings as setting (setting.key)}
+        {#if 'choices' in setting}
+          <div class="segmented" role="group" aria-label={setting.label}>
+            <span class="setting">{setting.label}</span>
+            {#each setting.choices as choice (choice.label)}
+              <button
+                type="button"
+                class="choice"
+                aria-pressed={values[setting.key] === choice.value}
+                onclick={() => (values[setting.key] = choice.value)}
+              >
+                {choice.label}
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <label class="range">
+            <span class="setting">{setting.label}</span>
+            <input
+              type="range"
+              min={setting.range.min}
+              max={setting.range.max}
+              step={setting.range.step}
+              value={Number(values[setting.key])}
+              oninput={(e) =>
+                (values[setting.key] = Number(e.currentTarget.value))}
+            />
+            <span class="value">
+              {num(Number(values[setting.key]))}{setting.unit ?? ''}
+            </span>
+          </label>
+        {/if}
+      {/each}
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Reset"
+        title="Reset"
+        onclick={reset}
+      >
+        <Icon name="reset" />
+      </button>
+    </div>
+  </figcaption>
+</figure>
+
+<style>
+  .figure {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: var(--hairline);
+    border-radius: var(--radius-md);
+  }
+
+  .stage {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    background: var(--color-raised);
+    touch-action: none;
+    user-select: none;
+  }
+
+  .stage:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: calc(var(--space-1) * -1);
+  }
+
+  .box {
+    fill: var(--color-surface);
+    stroke: var(--color-ink-dim);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .moving {
+    fill: var(--color-accent-soft);
+    stroke: var(--color-accent);
+  }
+
+  .ghost {
+    fill: none;
+    stroke: var(--color-ink-dim);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .label {
+    fill: var(--color-ink-dim);
+    font-family: var(--font-ui);
+    font-size: var(--figure-font);
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+
+  .point {
+    fill: var(--color-surface);
+    stroke: var(--color-ink);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .point.centre {
+    fill: var(--color-ink);
+  }
+
+  .reach {
+    fill: color-mix(in oklch, var(--color-accent) 10%, transparent);
+  }
+
+  .release {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: 1px;
+    stroke-dasharray: 2 3;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .guides {
+    fill: none;
+    stroke: var(--color-guide);
+    stroke-width: 1px;
+  }
+
+  .guides :is(line, path) {
+    vector-effect: non-scaling-stroke;
+  }
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    align-items: center;
+    padding: var(--space-2) var(--space-3);
+    border-block-start: var(--hairline);
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+  }
+
+  .readout {
+    margin: 0;
+    color: var(--color-ink-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    align-items: center;
+    margin-inline-start: auto;
+  }
+
+  .segmented,
+  .range {
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+  }
+
+  .setting {
+    color: var(--color-ink-dim);
+    white-space: nowrap;
+  }
+
+  .choice {
+    padding: var(--space-1) var(--space-2);
+    border: var(--hairline);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-ink-dim);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .choice[aria-pressed='true'] {
+    border-color: var(--color-accent);
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+
+  .range input {
+    accent-color: var(--color-accent);
+  }
+
+  .value {
+    min-inline-size: 3ch;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .icon-button {
+    display: grid;
+    inline-size: var(--icon-button);
+    block-size: var(--icon-button);
+    place-items: center;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--color-ink-dim);
+    cursor: pointer;
+  }
+
+  .icon-button:hover {
+    background: var(--color-accent-soft);
+    color: var(--color-ink);
+  }
+</style>
