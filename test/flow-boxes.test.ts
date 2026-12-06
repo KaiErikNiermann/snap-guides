@@ -45,6 +45,13 @@ const lookupNode = (id: string, x: number, extra: Partial<XyInternalNode<LookupU
 });
 
 describe("xyflowReferences", () => {
+  it("takes a node's given size over the measured one, which xyflow rounds to whole pixels", () => {
+    // Found by the Svelte Flow fuzz harness: a node 160.5 wide measured 161,
+    // and a dragged node snapped to the 161 edge, half a pixel off the drawn one.
+    const lookup = new Map([["a", lookupNode("a", 40.25, { width: 160.5, height: 99.5, measured: { width: 161, height: 100 } })]]);
+    expect(xyflowReferences(lookup, [], () => true)).toEqual([{ x: 40.25, y: 0, width: 160.5, height: 99.5, id: "a" }]);
+  });
+
   it("keeps measured, visible nodes that are not excluded and that snapTo accepts", () => {
     const lookup = new Map([
       ["a", lookupNode("a", 0)],

@@ -4,7 +4,7 @@
  */
 import type { Box, ResizeHandle } from "../core/index.js";
 
-/** A node's size: the measured one, else the one it was given. */
+/** A node's size: the one it was given, else the measured one. */
 export interface SizedNode {
   readonly measured?: { readonly width?: number | undefined; readonly height?: number | undefined } | undefined;
   readonly width?: number | undefined;
@@ -17,10 +17,15 @@ export type AngleOf<Node> = (node: Node) => number | undefined;
 /** `box` turned by `angle` when that is set and not 0; an upright box keeps no `angle` key. */
 export const turnedBy = (box: Box, angle: number | undefined): Box => (angle === undefined || angle === 0 ? box : { ...box, angle });
 
-/** A node's measured size, or `null` before it is measured. */
+/**
+ * A node's size as drawn, or `null` before it is measured. A size the node was
+ * given wins over the measured one: xyflow measures with `offsetWidth` and
+ * `offsetHeight`, which round to whole pixels, so a node 160.5 wide measures
+ * 161 and would snap half a pixel off its drawn edge.
+ */
 export const nodeSize = (node: SizedNode): { width: number; height: number } | null => {
-  const width = node.measured?.width ?? node.width;
-  const height = node.measured?.height ?? node.height;
+  const width = node.width ?? node.measured?.width;
+  const height = node.height ?? node.measured?.height;
   return width === undefined || height === undefined ? null : { width, height };
 };
 
