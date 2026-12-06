@@ -116,6 +116,23 @@ readme-preview:
     for _ in $(seq 1 30); do curl -fs -o /dev/null http://localhost:4318/preview && break; sleep 1; done
     node docs/scripts/readme-preview.ts http://localhost:4318 .github/assets/preview.png
 
+# Browser regression checks on the built docs: resize bands in the flow examples, the angle figure (`just docs-e2e reuse` skips the build)
+docs-e2e build="build":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p .scratch
+    case "{{ build }}" in
+      build) pnpm --dir docs run build ;;
+      reuse) [ -f docs/build/index.html ] || { echo "docs-e2e: no docs build to reuse; run just docs-check or just docs-e2e" >&2; exit 2; } ;;
+      *) echo "docs-e2e: build is 'build' or 'reuse', got '{{ build }}'" >&2; exit 2 ;;
+    esac
+    (cd docs && exec node_modules/.bin/vite preview --port 4319 --strictPort) > .scratch/docs-e2e.log 2>&1 &
+    server=$!
+    trap 'kill "$server" 2>/dev/null || true' EXIT
+    url="http://localhost:4319${BASE_PATH:-}/"
+    for _ in $(seq 1 30); do curl -fs -o /dev/null "$url" && break; sleep 1; done
+    node docs/scripts/demo-checks.ts "$url"
+
 # --- Fuzzing ---
 
 # Fuzz the plain DOM example with Bombadil: random drags, Alt and nudges against LTL properties (e.g. `just fuzz-dom 10m`)
@@ -142,8 +159,8 @@ _fuzz name port query limit:
 
 # --- Combined ---
 
-# Everything the pre-push hook and CI run: lint, rules, duplication, unused code, types, tests, build, docs
-check: lint semgrep semgrep-test dup unused typecheck test build docs-check
+# Everything the pre-push hook and CI run: lint, rules, duplication, unused code, types, tests, build, docs and their browser checks
+check: lint semgrep semgrep-test dup unused typecheck test build docs-check (docs-e2e "reuse")
 
 # --- Versioning ---
 

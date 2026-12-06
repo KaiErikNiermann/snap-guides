@@ -19,6 +19,8 @@ const config: KnipConfig = {
       project: ["src/**/*.{ts,svelte}", "examples/**/*.ts", "fuzz/**/*.ts", "test/**/*.ts"],
       // Run as binaries through pnpm exec, never imported.
       ignoreDependencies: ["jscpd"],
+      // CI installs its browser with `pnpm --dir docs exec playwright`: a docs dependency.
+      ignoreBinaries: ["playwright"],
     },
     docs: {
       // mdsvex loads src/lib/markdown.ts by name (its `components` option).

@@ -110,3 +110,8 @@ jobs:
       - run: just docs-check
         env:
           BASE_PATH: /${{ github.event.repository.name }}
+      - run: pnpm --dir docs exec playwright install --with-deps chromium
+      # The browser checks on the build docs-check just made, at the same base path.
+      - run: just docs-e2e reuse
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}
