@@ -1,0 +1,80 @@
+/*
+ * The pure part of the Vue Flow adapter (src/vue-flow/nodes.ts): reading boxes
+ * out of node shapes. The hooks, the resizer and the drawn guides need a
+ * running Vue Flow and are checked in a browser.
+ */
+import { describe, expect, it } from "vitest";
+import { parentOrigin, pointerEventOf, vueFlowBox, vueFlowLiveBox, vueFlowReferences, type PlacedNode } from "../src/vue-flow/nodes.js";
+
+const node = (id: string, extra: Partial<PlacedNode> = {}): PlacedNode => ({
+  id,
+  position: { x: 10, y: 20 },
+  computedPosition: { x: 10, y: 20 },
+  dimensions: { width: 30, height: 40 },
+  ...extra,
+});
+
+describe("vueFlowBox", () => {
+  it("is the settled absolute box", () => {
+    expect(vueFlowBox(node("a", { computedPosition: { x: 110, y: 120 } }))).toEqual({ x: 110, y: 120, width: 30, height: 40, id: "a" });
+  });
+
+  it.each([
+    ["hidden", { hidden: true }],
+    ["unmeasured in width", { dimensions: { width: 0, height: 40 } }],
+    ["unmeasured in height", { dimensions: { width: 30, height: 0 } }],
+  ])("is null for a node that is %s", (_name, extra) => {
+    expect(vueFlowBox(node("a", extra))).toBeNull();
+  });
+});
+
+describe("vueFlowLiveBox", () => {
+  it("reads the relative position, not the lagging computed one", () => {
+    const moved = node("a", { position: { x: 15, y: 25 }, computedPosition: { x: 10, y: 20 } });
+    expect(vueFlowLiveBox(moved, undefined)).toEqual({ x: 15, y: 25, width: 30, height: 40, id: "a" });
+  });
+
+  it("adds the parent's absolute position", () => {
+    const parent = node("p", { computedPosition: { x: 100, y: 200 } });
+    expect(vueFlowLiveBox(node("a"), parent)).toMatchObject({ x: 110, y: 220 });
+  });
+
+  it("is null while unmeasured", () => {
+    expect(vueFlowLiveBox(node("a", { dimensions: { width: 0, height: 0 } }), undefined)).toBeNull();
+  });
+});
+
+describe("parentOrigin", () => {
+  it("is the flow origin without a parent", () => {
+    expect(parentOrigin(undefined)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("is the parent's absolute top-left", () => {
+    expect(parentOrigin(node("p", { computedPosition: { x: 5, y: 6 } }))).toEqual({ x: 5, y: 6 });
+  });
+});
+
+describe("vueFlowReferences", () => {
+  const nodes = [node("a"), node("b", { hidden: true }), node("c", { dimensions: { width: 0, height: 0 } }), node("d"), node("e")];
+
+  it("keeps measured, visible nodes that are not excluded and that snapTo accepts", () => {
+    const boxes = vueFlowReferences(nodes, ["d"], (n) => n.id !== "e");
+    expect(boxes.map((box) => box.id)).toEqual(["a"]);
+  });
+
+  it("lets snapTo see the whole node", () => {
+    const tagged = [{ ...node("a"), data: { snap: true } }, { ...node("b"), data: { snap: false } }];
+    expect(vueFlowReferences(tagged, [], (n) => n.data.snap).map((box) => box.id)).toEqual(["a"]);
+  });
+});
+
+describe("pointerEventOf", () => {
+  it("accepts anything shaped like a mouse or touch event", () => {
+    const event = { altKey: true, target: null };
+    expect(pointerEventOf(event)).toBe(event);
+  });
+
+  it.each([[undefined], [null], ["x"], [{}], [{ altKey: "yes" }]])("rejects %j", (value) => {
+    expect(pointerEventOf(value)).toBeNull();
+  });
+});
