@@ -19,18 +19,14 @@
  * xyflow's.
  */
 import { useSvelteFlowStore, type Node } from "@xyflow/svelte";
-import type { Box, GapGuide, Guide, SnapOptions } from "../core/index.js";
-import { createResizeGesture, resizeTarget, xyflowParentOrigin, xyflowReferences } from "../flow/index.js";
+import type { Box, GapGuide, Guide } from "../core/index.js";
+import { createResizeGesture, resizeTarget, xyflowParentOrigin, xyflowReferences, xyflowResizeChanges, type AdapterOptions } from "../flow/index.js";
 
 type ResizeEvent = { sourceEvent: MouseEvent | TouchEvent };
 type ResizeParams = { x: number; y: number; width: number; height: number };
 
-export interface NodeResizeSnapOptions<NodeType extends Node = Node> extends SnapOptions {
-  /** The nodes a resized node may snap to. Default: every node but the resized one that is not hidden. */
-  readonly snapTo?: (node: NodeType) => boolean;
-  /** While this holds for the resize's pointer event, snapping is off. Default: Alt is held. */
-  readonly suspend?: (event: MouseEvent | TouchEvent) => boolean;
-}
+/** The options of `useNodeResizeSnap`: the snapping options, `snapTo` and `suspend`. */
+export type NodeResizeSnapOptions<NodeType extends Node = Node> = AdapterOptions<NodeType, MouseEvent | TouchEvent>;
 
 export interface NodeResizeSnap {
   /** The guides to draw now; hand them to `<SnapGuides>`. Empty between resizes. */
@@ -64,12 +60,9 @@ export const useNodeResizeSnap = <NodeType extends Node = Node>(options: NodeRes
 
   /** Queue `box` (absolute) as the node's position and size, after xyflow's own change. */
   const place = (id: string, box: Box, resizing: boolean): void => {
-    const origin = xyflowParentOrigin(store.nodeLookup, id);
+    const changes = xyflowResizeChanges(store.nodeLookup, id, box, resizing);
     queueMicrotask(() => {
-      store.queueNodeChanges([
-        { id, type: "position", position: { x: box.x - origin.x, y: box.y - origin.y } },
-        { id, type: "dimensions", resizing, setAttributes: true, dimensions: { width: box.width, height: box.height } },
-      ]);
+      store.queueNodeChanges(changes);
     });
   };
 

@@ -18,13 +18,20 @@ export interface GestureOptions<Event extends ModifierEvent = ModifierEvent> ext
   readonly suspend?: (event: Event) => boolean;
 }
 
+/** The options every adapter's drag and resize hooks take: the snapping options, `suspend`, and which nodes to snap to. */
+export interface AdapterOptions<Node, Event extends ModifierEvent = ModifierEvent> extends GestureOptions<Event> {
+  /** The nodes a dragged or resized node may snap to. Default: every node not being moved and not hidden. */
+  readonly snapTo?: (node: Node) => boolean;
+}
+
 /** What to draw now. Both are empty between gestures. */
 export interface GuideState {
   readonly guides: readonly Guide[];
   readonly gaps: readonly GapGuide[];
 }
 
-const NONE: GuideState = { guides: [], gaps: [] };
+/** The guide state with no gesture going. */
+export const NO_GUIDES: GuideState = { guides: [], gaps: [] };
 const ZERO: Vec = { x: 0, y: 0 };
 const moved = (offset: Vec): boolean => offset.x !== 0 || offset.y !== 0;
 
@@ -50,7 +57,7 @@ export const createDragGesture = <Event extends ModifierEvent = ModifierEvent>(
 
   const stop = (): void => {
     snapper.reset();
-    onGuides(NONE);
+    onGuides(NO_GUIDES);
     last = ZERO;
   };
 
@@ -101,7 +108,7 @@ export const createResizeGesture = <Event extends ModifierEvent = ModifierEvent>
 
   const stop = (): void => {
     snapper.reset();
-    onGuides(NONE);
+    onGuides(NO_GUIDES);
     snapped = null;
   };
 

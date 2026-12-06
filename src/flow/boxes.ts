@@ -1,8 +1,6 @@
 /*
  * Reading boxes and resize handles out of a node editor, shared by the
- * framework adapters. Nothing here imports a framework: the xyflow node shape
- * is written out structurally, so it covers Svelte Flow and React Flow (both
- * on @xyflow/system) without depending on either.
+ * framework adapters. Nothing here imports a framework.
  */
 import type { Box, ResizeHandle } from "../core/index.js";
 
@@ -11,14 +9,6 @@ export interface SizedNode {
   readonly measured?: { readonly width?: number | undefined; readonly height?: number | undefined } | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
-}
-
-/** The part of an xyflow internal node (`nodeLookup` entry) the adapters read. */
-export interface XyInternalNode<UserNode> extends SizedNode {
-  readonly id: string;
-  readonly hidden?: boolean | undefined;
-  readonly parentId?: string | undefined;
-  readonly internals: { readonly positionAbsolute: { readonly x: number; readonly y: number }; readonly userNode: UserNode };
 }
 
 /** A node's measured size, or `null` before it is measured. */
@@ -33,7 +23,7 @@ export const nodeSize = (node: SizedNode): { width: number; height: number } | n
  * that `snapTo` accepts. `boxOf` returns `null` for a node that has no box
  * yet or is hidden.
  */
-const referenceBoxes = <Node>(
+export const referenceBoxes = <Node>(
   nodes: Iterable<Node>,
   boxOf: (node: Node) => Box | null,
   exclude: readonly string[],
@@ -45,27 +35,6 @@ const referenceBoxes = <Node>(
     if (box?.id !== undefined && !exclude.includes(box.id) && snapTo(node)) boxes.push(box);
   }
   return boxes;
-};
-
-/** The absolute box of an xyflow internal node, `null` while unmeasured or hidden. */
-const xyflowBox = <UserNode>(internal: XyInternalNode<UserNode>): Box | null => {
-  const dims = nodeSize(internal);
-  if (!dims || internal.hidden) return null;
-  const { x, y } = internal.internals.positionAbsolute;
-  return { x, y, ...dims, id: internal.id };
-};
-
-/** The reference boxes of an xyflow `nodeLookup`, with `snapTo` asked about the user's node. */
-export const xyflowReferences = <UserNode>(
-  lookup: ReadonlyMap<string, XyInternalNode<UserNode>>,
-  exclude: readonly string[],
-  snapTo: (node: UserNode) => boolean,
-): Box[] => referenceBoxes(lookup.values(), xyflowBox, exclude, (internal) => snapTo(internal.internals.userNode));
-
-/** The absolute top-left of `id`'s parent in an xyflow `nodeLookup`, the origin when it has none. */
-export const xyflowParentOrigin = <UserNode>(lookup: ReadonlyMap<string, XyInternalNode<UserNode>>, id: string): { x: number; y: number } => {
-  const parentId = lookup.get(id)?.parentId;
-  return (parentId === undefined ? undefined : lookup.get(parentId)?.internals.positionAbsolute) ?? { x: 0, y: 0 };
 };
 
 /**

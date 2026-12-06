@@ -25,7 +25,7 @@ describe("handleOfClasses", () => {
   });
 });
 
-const internal = (id: string, x: number, extra: Partial<XyInternalNode<{ id: string; tag?: string }>> = {}): XyInternalNode<{ id: string; tag?: string }> => ({
+const lookupNode = (id: string, x: number, extra: Partial<XyInternalNode<{ id: string; tag?: string }>> = {}): XyInternalNode<{ id: string; tag?: string }> => ({
   id,
   measured: { width: 20, height: 20 },
   internals: { positionAbsolute: { x, y: 0 }, userNode: { id } },
@@ -35,12 +35,12 @@ const internal = (id: string, x: number, extra: Partial<XyInternalNode<{ id: str
 describe("xyflowReferences", () => {
   it("keeps measured, visible nodes that are not excluded and that snapTo accepts", () => {
     const lookup = new Map([
-      ["a", internal("a", 0)],
-      ["b", internal("b", 30, { hidden: true })],
-      ["c", internal("c", 60, { measured: {} })],
-      ["d", internal("d", 90, { measured: {}, width: 10, height: 5 })],
-      ["e", internal("e", 120)],
-      ["f", internal("f", 150, { internals: { positionAbsolute: { x: 150, y: 0 }, userNode: { id: "f", tag: "skip" } } })],
+      ["a", lookupNode("a", 0)],
+      ["b", lookupNode("b", 30, { hidden: true })],
+      ["c", lookupNode("c", 60, { measured: {} })],
+      ["d", lookupNode("d", 90, { measured: {}, width: 10, height: 5 })],
+      ["e", lookupNode("e", 120)],
+      ["f", lookupNode("f", 150, { internals: { positionAbsolute: { x: 150, y: 0 }, userNode: { id: "f", tag: "skip" } } })],
     ]);
     const boxes = xyflowReferences(lookup, ["e"], (node) => node.tag !== "skip");
     expect(boxes).toEqual([
