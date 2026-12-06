@@ -34,3 +34,31 @@ rules:
     paths:
       exclude: ["src/core/draw.ts"]
     pattern: $G.points.at(-1)
+  # The adapters' guide components and the plain DOM and Konva examples each
+  # walked guides and gaps into crosses and ticks themselves (5 copies) before
+  # guideMarks in src/core/draw.ts.
+  - id: snap-guides-hand-written-guide-marks
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Use guideMarks from the core: it gives every line, cross and gap tick
+      for a frame, sized for the zoom (5 renderers were merged onto it).
+    paths:
+      exclude: ["src/core/draw.ts", "test/**"]
+    pattern-either:
+      - pattern: crossPath(...)
+      - pattern: gapPath(...)
+  # The Svelte Flow and React Flow adapters each built xyflow's drag items and
+  # resize changes (2 copies each) before src/flow/xyflow.ts.
+  - id: snap-guides-hand-written-xyflow-writes
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Use xyflowDragItems or xyflowResizeChanges from src/flow: the Svelte and
+      React Flow adapters write snapped boxes through them (2 copies each were
+      merged).
+    paths:
+      exclude: ["src/flow/xyflow.ts"]
+    pattern-either:
+      - pattern: '$S.updateNodePositions(new Map(...), ...)'
+      - pattern: '{ type: "dimensions", setAttributes: true, ... }'
