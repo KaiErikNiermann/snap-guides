@@ -2,6 +2,8 @@
   "tsconfig": "tsconfig.json",
   "entries": {
     "src/core/index.ts": "@appulsauce/snap-guides",
-    "src/xyflow-svelte/index.ts": "@appulsauce/snap-guides/xyflow-svelte"
+    "src/xyflow-svelte/index.ts": "@appulsauce/snap-guides/xyflow-svelte",
+    "src/xyflow-react/index.ts": "@appulsauce/snap-guides/xyflow-react",
+    "src/vue-flow/index.ts": "@appulsauce/snap-guides/vue-flow"
   }
 }

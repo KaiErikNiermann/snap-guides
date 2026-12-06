@@ -4,7 +4,7 @@
 
 Alignment snapping with guide lines for node editors and canvases, as in Excalidraw, Figma or PowerPoint: drag a box near another and its edges or centre lock onto the other's, with a line showing what it lined up with.
 
-The core works on plain boxes and has no framework or DOM dependency. An adapter for [Svelte Flow](https://svelteflow.dev) (xyflow) feeds it the dragged nodes and draws the guides on the canvas.
+The core works on plain boxes and has no framework or DOM dependency. Adapters for [Svelte Flow](https://svelteflow.dev), [React Flow](https://reactflow.dev) and [Vue Flow](https://vueflow.dev) feed it the dragged and resized nodes and draw the guides on the canvas.
 
 ## What it does
 
@@ -14,7 +14,7 @@ The core works on plain boxes and has no framework or DOM dependency. An adapter
 - A snap holds until the pointer is 1.5 times the threshold away, and a new target takes over only when it is clearly nearer, so the box does not flicker between targets.
 - Guides run across every box that shares the coordinate, with a cross on each aligned point; a centre guide that edge guides on both sides already explain is left out.
 - Snaps to equal spacing too (`gaps`, on by default): a box repeats the gap between the two boxes nearest to it on one side, or sits midway between its nearest box on each side. Boxes that overlap or nest count as one, and a run of equal gaps is drawn whole.
-- Snaps while resizing (`snapper.resize`, and `useNodeResizeSnap` for Svelte Flow's `NodeResizer`): only the dragged edges move, to other boxes' edges and centres or to equal spacing, and never past the opposite edge.
+- Snaps while resizing (`snapper.resize`, and `useNodeResizeSnap` for each adapter's `NodeResizer`): only the dragged edges move, to other boxes' edges and centres or to equal spacing, and never past the opposite edge.
 
 Not yet: rotated boxes.
 
@@ -62,6 +62,34 @@ Options (distances in screen pixels): `threshold` (8), `centers` (true), `roles`
 ```
 
 Holding Alt during a drag turns snapping off (`suspend` changes the key). `snapTo: (node) => boolean` limits which nodes are targets. Set `--snap-guide-color` on an ancestor to colour the guides. The adapter assumes the default node origin `[0, 0]`.
+
+## React Flow
+
+```ts
+import { ReactFlow } from "@xyflow/react";
+import { createElement } from "react";
+import { SnapGuides, useNodeSnap } from "@appulsauce/snap-guides/xyflow-react";
+
+// In a component inside <ReactFlow> or a <ReactFlowProvider>.
+const snap = useNodeSnap();
+createElement(ReactFlow, { nodes, onNodesChange, onNodeDrag: snap.onNodeDrag, onNodeDragStop: snap.onNodeDragStop }, createElement(SnapGuides, { guides: snap.guides, gaps: snap.gaps }));
+```
+
+For `@xyflow/react` 13 and React 19. `useNodeResizeSnap` returns `onResizeStart`, `onResize` and `onResizeEnd` for `<NodeResizer>`; they keep their identity between renders, which the resizer needs. `<SnapGuides>` draws in the flow's `ViewportPortal`, with no stylesheet to import. The options are the Svelte adapter's.
+
+## Vue Flow
+
+```ts
+import { useNodeSnap, useNodeResizeSnap, SnapGuides } from "@appulsauce/snap-guides/vue-flow";
+
+// In the setup of the component that renders <VueFlow>, or one inside it.
+const drag = useNodeSnap(); // hooks into the flow's node drags itself
+const resize = useNodeResizeSnap(); // @resize-start, @resize, @resize-end on <NodeResizer>
+// In <VueFlow>'s default slot:
+// <SnapGuides :guides="[...drag.guides.value, ...resize.guides.value]" :gaps="[...drag.gaps.value, ...resize.gaps.value]" />
+```
+
+For `@vue-flow/core` 1.48 and `@vue-flow/node-resizer` 1.5. `guides` and `gaps` are refs. `flowId` picks the flow when there is more than one. The options are otherwise the Svelte adapter's.
 
 ## Credits
 

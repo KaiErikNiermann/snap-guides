@@ -62,6 +62,16 @@ export const NAV: readonly NavSection[] = [
         summary: 'The xyflow adapter',
       },
       {
+        title: 'React Flow',
+        path: '/docs/guide/react-flow',
+        summary: 'The React Flow (@xyflow/react) adapter',
+      },
+      {
+        title: 'Vue Flow',
+        path: '/docs/guide/vue-flow',
+        summary: 'The Vue Flow adapter',
+      },
+      {
         title: 'Plain DOM',
         path: '/docs/guide/plain-dom',
         summary: 'The core with no adapter',
@@ -87,6 +97,16 @@ export const NAV: readonly NavSection[] = [
         summary: 'Snapping nodes on a Svelte Flow canvas',
       },
       {
+        title: 'React Flow example',
+        path: '/examples/react-flow',
+        summary: 'Snapping and resizing nodes on a React Flow canvas',
+      },
+      {
+        title: 'Vue Flow example',
+        path: '/examples/vue-flow',
+        summary: 'Snapping and resizing nodes on a Vue Flow canvas',
+      },
+      {
         title: 'Plain DOM example',
         path: '/examples/plain-dom',
         summary: 'Snapping boxes with pointer events, no framework',
@@ -104,7 +124,8 @@ export const NAV: readonly NavSection[] = [
       {
         title: 'API reference',
         path: '/api',
-        summary: 'Every export of the core and the Svelte Flow adapter',
+        summary:
+          'Every export of the core and the Svelte, React and Vue Flow adapters',
       },
     ],
   },
