@@ -120,16 +120,25 @@ readme-preview:
 
 # Fuzz the plain DOM example with Bombadil: random drags, Alt and nudges against LTL properties (e.g. `just fuzz-dom 10m`)
 fuzz-dom limit="5m" query="sizing=border&border=1&frac=1":
+    just _fuzz plain-dom 5199 "{{ query }}" {{ limit }}
+
+# Fuzz a Svelte Flow board with Bombadil: node drags, resizes and turns, some nodes turned, against LTL properties
+fuzz-flow limit="5m":
+    just _fuzz svelte-flow 5198 "" {{ limit }}
+
+# Internal: serve the harness in fuzz/<name> on `port` and run its spec headless, the trace in .scratch/fuzz/<name>
+_fuzz name port query limit:
     #!/usr/bin/env bash
     set -euo pipefail
-    mkdir -p .scratch/fuzz
-    node_modules/.bin/vite fuzz/plain-dom --config fuzz/plain-dom/vite.config.ts > .scratch/fuzz/vite.log 2>&1 &
+    out=.scratch/fuzz/{{ name }}
+    mkdir -p "$out"
+    node_modules/.bin/vite fuzz/{{ name }} --config fuzz/{{ name }}/vite.config.ts > "$out/vite.log" 2>&1 &
     server=$!
     trap 'kill "$server" 2>/dev/null || true' EXIT
-    for _ in $(seq 1 30); do curl -fs -o /dev/null http://localhost:5199/ && break; sleep 1; done
-    pnpm exec bombadil browser test "http://localhost:5199/?{{ query }}" fuzz/plain-dom/spec.ts \
+    for _ in $(seq 1 30); do curl -fs -o /dev/null http://localhost:{{ port }}/ && break; sleep 1; done
+    pnpm exec bombadil browser test "http://localhost:{{ port }}/?{{ query }}" fuzz/{{ name }}/spec.ts \
         --headless --no-sandbox --exit-on-violation --time-limit {{ limit }} --width 900 --height 600 \
-        --output-path .scratch/fuzz/trace.bin --output-path-overwrite
+        --output-path "$out/trace.bin" --output-path-overwrite
 
 # --- Combined ---
 
