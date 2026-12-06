@@ -6,6 +6,10 @@ Alignment snapping with guide lines for node editors and canvases, as in Excalid
 
 The core works on plain boxes and has no framework or DOM dependency. Adapters for [Svelte Flow](https://svelteflow.dev), [React Flow](https://reactflow.dev) and [Vue Flow](https://vueflow.dev) feed it the dragged and resized nodes and draw the guides on the canvas.
 
+![A Svelte Flow board of an order pipeline. The card "Reserve stock" is being dragged into the free slot of its column: it has snapped there, with magenta guides along its edges running through the cards above it and the cards beside it in its row, and tick marks showing it continues the column's spacing.](https://raw.githubusercontent.com/KaiErikNiermann/snap-guides/main/.github/assets/preview.png)
+
+A [Svelte Flow](https://svelteflow.dev) board with `useNodeSnap`: "Reserve stock", mid-drag, has snapped into its column, lined up with the cards above and beside it and spaced like the column. `just readme-preview` takes this picture again.
+
 ## What it does
 
 - Snaps the moving box's left, centre and right to other boxes' lefts, centres and rights, and the same for top, middle and bottom, within 8 screen pixels at any zoom.
