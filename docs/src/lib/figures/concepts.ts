@@ -147,10 +147,10 @@ const cluster: FigureProps = {
     const ids = new Set(frame.result.guides.flatMap((g) => g.ids));
     const by = px(Math.abs(frame.result.offset.y) * scale);
     if (ids.has('N'))
-      return `B snaps to N, ${by} away: F is in reach and a hair closer, but far off`;
+      return `B snaps to N, ${by} away: F is a hair closer, but far off`;
     if (ids.has('F'))
       return Number.isFinite(Number(values['clusterBreak']))
-        ? `B snaps to F, ${by} away: at this width F is under ${String(values['clusterBreak'])} px past N, so both are one group`
+        ? `B snaps to F, ${by} away: at this width F is near enough to join N`
         : `B snaps to F, ${by} away: with no break, the smallest offset wins`;
     return 'Nothing within reach';
   },

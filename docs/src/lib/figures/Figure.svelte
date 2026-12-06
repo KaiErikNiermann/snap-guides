@@ -357,61 +357,65 @@
     </g>
   </svg>
 
-  <figcaption class="bar">
+  <figcaption class="bar" data-settings={settings.length > 0}>
     <p class="readout">
       {describe
         ? describe({frame, raw, values, scale})
         : `offset ${num(shown.x - raw.x)}, ${num(shown.y - raw.y)}`}
     </p>
-    <div class="controls">
-      {#each settings as setting (setting.key)}
-        {#if 'choices' in setting}
-          <div class="segmented" role="group" aria-label={setting.label}>
-            <span class="setting">{setting.label}</span>
-            {#each setting.choices as choice (choice.label)}
-              <button
-                type="button"
-                class="choice"
-                aria-pressed={values[setting.key] === choice.value}
-                onclick={() => (values[setting.key] = choice.value)}
-              >
-                {choice.label}
-              </button>
-            {/each}
-          </div>
-        {:else}
-          <label class="range">
-            <span class="setting">{setting.label}</span>
-            <input
-              type="range"
-              min={setting.range.min}
-              max={setting.range.max}
-              step={setting.range.step}
-              value={Number(values[setting.key])}
-              oninput={(e) =>
-                (values[setting.key] = Number(e.currentTarget.value))}
-            />
-            <span class="value">
-              {num(Number(values[setting.key]))}{setting.unit ?? ''}
-            </span>
-          </label>
-        {/if}
-      {/each}
-      <button
-        type="button"
-        class="icon-button"
-        aria-label="Reset"
-        title="Reset"
-        onclick={reset}
-      >
-        <Icon name="reset" />
-      </button>
-    </div>
+    {#if settings.length > 0}
+      <div class="controls">
+        {#each settings as setting (setting.key)}
+          {#if 'choices' in setting}
+            <div class="segmented" role="group" aria-label={setting.label}>
+              <span class="setting">{setting.label}</span>
+              {#each setting.choices as choice (choice.label)}
+                <button
+                  type="button"
+                  class="choice"
+                  data-label={choice.label}
+                  aria-pressed={values[setting.key] === choice.value}
+                  onclick={() => (values[setting.key] = choice.value)}
+                >
+                  {choice.label}
+                </button>
+              {/each}
+            </div>
+          {:else}
+            <label class="range">
+              <span class="setting">{setting.label}</span>
+              <input
+                type="range"
+                min={setting.range.min}
+                max={setting.range.max}
+                step={setting.range.step}
+                value={Number(values[setting.key])}
+                oninput={(e) =>
+                  (values[setting.key] = Number(e.currentTarget.value))}
+              />
+              <span class="value">
+                {num(Number(values[setting.key]))}{setting.unit ?? ''}
+              </span>
+            </label>
+          {/if}
+        {/each}
+      </div>
+    {/if}
+    <button
+      type="button"
+      class="icon-button"
+      aria-label="Reset"
+      title="Reset"
+      onclick={reset}
+    >
+      <Icon name="reset" />
+    </button>
   </figcaption>
 </figure>
 
 <style>
   .figure {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -494,29 +498,56 @@
     vector-effect: non-scaling-stroke;
   }
 
+  /* The caption wraps inside its own column, and the controls and the
+     reset button keep theirs, so a caption that grows by a word never
+     pushes them to another line. A narrow figure with settings moves them
+     to a row of their own at a fixed width instead, which depends on the
+     figure, not on what the caption says. The caption's first line shares
+     a baseline with the controls. */
   .bar {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-areas: 'readout reset';
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-2) var(--space-4);
-    align-items: center;
+    align-items: first baseline;
     padding: var(--space-2) var(--space-3);
     border-block-start: var(--hairline);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
   }
 
+  .bar[data-settings='true'] {
+    grid-template-areas: 'readout controls reset';
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  /* Two lines are kept for every caption, so one that wraps onto a second
+     line as the figure changes does not change the bar's height. */
   .readout {
+    grid-area: readout;
+    min-block-size: 2lh;
     margin: 0;
     color: var(--color-ink-dim);
     font-variant-numeric: tabular-nums;
+    text-wrap: pretty;
   }
 
   .controls {
+    grid-area: controls;
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2) var(--space-4);
+    justify-content: end;
     align-items: center;
-    margin-inline-start: auto;
+  }
+
+  @container (inline-size < 34rem) {
+    .bar[data-settings='true'] {
+      grid-template-areas:
+        'readout reset'
+        'controls controls';
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
   }
 
   .segmented,
@@ -547,16 +578,30 @@
     font-weight: 600;
   }
 
+  /* An invisible bold copy of the label holds the button at its bold width,
+     so pressing it does not nudge its neighbours. */
+  .choice::after {
+    content: attr(data-label);
+    display: block;
+    block-size: 0;
+    overflow: hidden;
+    font-weight: 600;
+    visibility: hidden;
+  }
+
   .range input {
     accent-color: var(--color-accent);
   }
 
+  /* As wide as the widest value any range here shows ("32 px", "0.75×"),
+     so dragging a slider does not shift the controls beside it. */
   .value {
-    min-inline-size: 3ch;
+    min-inline-size: 5ch;
     font-variant-numeric: tabular-nums;
   }
 
   .icon-button {
+    grid-area: reset;
     display: grid;
     inline-size: var(--icon-button);
     block-size: var(--icon-button);
