@@ -13,7 +13,7 @@
 import type {ElementContent} from 'hast';
 import {fromHtml} from 'hast-util-from-html';
 import {Check, Copy, X} from 'lucide-static';
-import {marked} from 'marked';
+import {Marked} from 'marked';
 import {createHighlighter} from 'shiki';
 import {
   createTwoslashHub,
@@ -58,6 +58,22 @@ function languageOf(name: string | null | undefined): Language {
   return isLanguage(resolved) ? resolved : 'text';
 }
 
+/**
+ * Markdown for the doc comments in hover popups. A library's doc comment may
+ * link relative to its own site (React Flow's `/api-reference/...`), which
+ * would point into this one; such a link is shown as its text.
+ */
+const docMarkdown = new Marked({
+  gfm: true,
+  renderer: {
+    link(token) {
+      return token.href.startsWith('/')
+        ? this.parser.parseInline(token.tokens)
+        : false;
+    },
+  },
+});
+
 /** Markdown as hast nodes, for the doc comments in hover popups. */
 function markdownNodes(html: string): ElementContent[] {
   return fromHtml(html, {fragment: true}).children.filter(
@@ -96,9 +112,9 @@ const twoslash = transformerTwoslashHub(hub, {
   // Doc comments are Markdown; without these the popups show it raw.
   rendererRich: {
     renderMarkdown: (markdown) =>
-      markdownNodes(marked.parse(markdown, {async: false, gfm: true})),
+      markdownNodes(docMarkdown.parse(markdown, {async: false})),
     renderMarkdownInline: (markdown) =>
-      markdownNodes(marked.parseInline(markdown, {async: false})),
+      markdownNodes(docMarkdown.parseInline(markdown, {async: false})),
   },
 });
 
