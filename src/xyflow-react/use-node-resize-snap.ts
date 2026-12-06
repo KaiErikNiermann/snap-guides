@@ -37,6 +37,8 @@ import {
   NO_GUIDES,
   resizeTarget,
   xyflowParentOrigin,
+  turnedBy,
+  xyflowAngle,
   xyflowReferences,
   xyflowResizeChanges,
   type AdapterOptions,
@@ -45,7 +47,7 @@ import {
 
 type ResizeEvent = MouseEvent | TouchEvent;
 
-/** The options of `useNodeResizeSnap`: the snapping options, `snapTo` and `suspend`. */
+/** The options of `useNodeResizeSnap`: the snapping options, `snapTo`, `angleOf` and `suspend`. */
 export type NodeResizeSnapOptions<NodeType extends Node = Node> = AdapterOptions<NodeType, ResizeEvent>;
 
 export interface NodeResizeSnap {
@@ -79,6 +81,7 @@ export const useNodeResizeSnap = <NodeType extends Node = Node>(options: NodeRes
   );
 
   const snapTo = useCallback((node: NodeType) => (latest.current.snapTo ?? (() => true))(node), []);
+  const angleOf = useCallback((node: NodeType) => latest.current.angleOf?.(node), []);
 
   /** Emit `box` as the node's position and size, after xyflow's own change. */
   const place = useCallback(
@@ -104,12 +107,13 @@ export const useNodeResizeSnap = <NodeType extends Node = Node>(options: NodeRes
       if (id === undefined) return;
       const { nodeLookup } = stores.nodesStore.getState();
       const origin = xyflowParentOrigin(nodeLookup, id);
-      const box: Box = { x: origin.x + params.x, y: origin.y + params.y, width: params.width, height: params.height, id };
+      // A turned node comes back unsnapped: the core does not snap a rotated box's edges.
+      const box = turnedBy({ x: origin.x + params.x, y: origin.y + params.y, width: params.width, height: params.height, id }, xyflowAngle(nodeLookup, id, angleOf));
       const zoom = stores.viewportStore.getState().transform[2];
-      const snapped = gesture.move(sourceEvent, box, () => xyflowReferences(nodeLookup, [id], snapTo), zoom);
+      const snapped = gesture.move(sourceEvent, box, () => xyflowReferences(nodeLookup, [id], snapTo, angleOf), zoom);
       if (snapped) place(id, snapped, true);
     },
-    [stores, gesture, snapTo, place],
+    [stores, gesture, snapTo, angleOf, place],
   );
 
   const onResizeEnd = useCallback<OnResizeEnd>(() => {

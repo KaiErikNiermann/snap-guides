@@ -19,7 +19,7 @@ import { createDragGesture, xyflowDraggedBox, xyflowDragItems, xyflowReferences,
 
 type DragEvent = MouseEvent | TouchEvent;
 
-/** The options of `useNodeSnap`: the snapping options, `snapTo` and `suspend`. */
+/** The options of `useNodeSnap`: the snapping options, `snapTo`, `angleOf` and `suspend`. */
 export type NodeSnapOptions<NodeType extends Node = Node> = AdapterOptions<NodeType, DragEvent>;
 
 export interface NodeSnap<NodeType extends Node = Node> {
@@ -66,8 +66,8 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
     },
     onnodedrag: ({ nodes, event }) => {
       const ids = nodes.map((n) => n.id);
-      const moving = nodes.flatMap((n) => xyflowDraggedBox(store.nodeLookup, n) ?? []);
-      const offset = gesture.move(event, moving, () => xyflowReferences(store.nodeLookup, ids, snapTo), store.viewport.zoom);
+      const moving = nodes.flatMap((n) => xyflowDraggedBox(store.nodeLookup, n, options.angleOf) ?? []);
+      const offset = gesture.move(event, moving, () => xyflowReferences(store.nodeLookup, ids, snapTo, options.angleOf), store.viewport.zoom);
       if (offset) place(nodes, offset, true);
     },
     onnodedragstop: ({ nodes }) => {

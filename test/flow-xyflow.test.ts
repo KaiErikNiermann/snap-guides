@@ -27,6 +27,12 @@ describe("xyflowDraggedBox", () => {
     expect(xyflowDraggedBox(lookup, child)).toEqual({ x: 107, y: 59, width: 40, height: 20, id: "c" });
   });
 
+  it("is turned by angleOf the dragged node", () => {
+    const a = node("a", 3, 4);
+    const lookup = new Map([["a", internal(a, { x: 3, y: 4 })]]);
+    expect(xyflowDraggedBox(lookup, a, () => 0.25)).toEqual({ x: 3, y: 4, width: 40, height: 20, id: "a", angle: 0.25 });
+  });
+
   it("is null before the node is measured", () => {
     const a = node("a", 0, 0);
     const lookup = new Map([["a", internal(a, { x: 0, y: 0 }, { measured: {} })]]);

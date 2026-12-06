@@ -20,12 +20,21 @@
  */
 import { useSvelteFlowStore, type Node } from "@xyflow/svelte";
 import type { Box, GapGuide, Guide } from "../core/index.js";
-import { createResizeGesture, resizeTarget, xyflowParentOrigin, xyflowReferences, xyflowResizeChanges, type AdapterOptions } from "../flow/index.js";
+import {
+  createResizeGesture,
+  resizeTarget,
+  turnedBy,
+  xyflowAngle,
+  xyflowParentOrigin,
+  xyflowReferences,
+  xyflowResizeChanges,
+  type AdapterOptions,
+} from "../flow/index.js";
 
 type ResizeEvent = { sourceEvent: MouseEvent | TouchEvent };
 type ResizeParams = { x: number; y: number; width: number; height: number };
 
-/** The options of `useNodeResizeSnap`: the snapping options, `snapTo` and `suspend`. */
+/** The options of `useNodeResizeSnap`: the snapping options, `snapTo`, `angleOf` and `suspend`. */
 export type NodeResizeSnapOptions<NodeType extends Node = Node> = AdapterOptions<NodeType, MouseEvent | TouchEvent>;
 
 export interface NodeResizeSnap {
@@ -80,8 +89,9 @@ export const useNodeResizeSnap = <NodeType extends Node = Node>(options: NodeRes
       const id = gesture.target?.id;
       if (id === undefined) return;
       const origin = xyflowParentOrigin(store.nodeLookup, id);
-      const box: Box = { x: origin.x + params.x, y: origin.y + params.y, width: params.width, height: params.height, id };
-      const snapped = gesture.move(sourceEvent, box, () => xyflowReferences(store.nodeLookup, [id], snapTo), store.viewport.zoom);
+      // A turned node comes back unsnapped: the core does not snap a rotated box's edges.
+      const box = turnedBy({ x: origin.x + params.x, y: origin.y + params.y, width: params.width, height: params.height, id }, xyflowAngle(store.nodeLookup, id, options.angleOf));
+      const snapped = gesture.move(sourceEvent, box, () => xyflowReferences(store.nodeLookup, [id], snapTo, options.angleOf), store.viewport.zoom);
       if (snapped) place(id, snapped, true);
     },
     onresizeend: () => {

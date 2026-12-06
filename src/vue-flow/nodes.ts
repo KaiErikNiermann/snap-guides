@@ -9,7 +9,7 @@
  * functions need no Vue Flow import at run time.
  */
 import type { Box, Vec } from "../core/index.js";
-import { referenceBoxes } from "../flow/index.js";
+import { referenceBoxes, turnedBy, type AngleOf } from "../flow/index.js";
 
 /** The part of a Vue Flow `GraphNode` the adapter reads. */
 export interface PlacedNode {
@@ -26,28 +26,29 @@ export interface PlacedNode {
 /** The origin of a node's coordinate space: its parent's absolute top-left, or the flow's. */
 export const parentOrigin = (parent: PlacedNode | undefined): Vec => parent?.computedPosition ?? { x: 0, y: 0 };
 
-/** A node's settled absolute box, `null` while unmeasured (a size of 0) or hidden. */
-export const vueFlowBox = (node: PlacedNode): Box | null => {
+/** A node's settled absolute box, turned by `angleOf`; `null` while unmeasured (a size of 0) or hidden. */
+export const vueFlowBox = <Node extends PlacedNode>(node: Node, angleOf?: AngleOf<Node>): Box | null => {
   const { width, height } = node.dimensions;
   return width === 0 || height === 0 || node.hidden
     ? null
-    : { x: node.computedPosition.x, y: node.computedPosition.y, width, height, id: node.id };
+    : turnedBy({ x: node.computedPosition.x, y: node.computedPosition.y, width, height, id: node.id }, angleOf?.(node));
 };
 
 /** The absolute box of a node a gesture just moved, from its up-to-date relative `position`. */
-export const vueFlowLiveBox = (node: PlacedNode, parent: PlacedNode | undefined): Box | null => {
-  const box = vueFlowBox(node);
+export const vueFlowLiveBox = <Node extends PlacedNode>(node: Node, parent: PlacedNode | undefined, angleOf?: AngleOf<Node>): Box | null => {
+  const box = vueFlowBox(node, angleOf);
   if (!box) return null;
   const origin = parentOrigin(parent);
   return { ...box, x: origin.x + node.position.x, y: origin.y + node.position.y };
 };
 
-/** The reference boxes of `nodes`: measured, visible, not in `exclude`, and accepted by `snapTo`. */
+/** The reference boxes of `nodes`, turned by `angleOf`: measured, visible, not in `exclude`, and accepted by `snapTo`. */
 export const vueFlowReferences = <Node extends PlacedNode>(
   nodes: Iterable<Node>,
   exclude: readonly string[],
   snapTo: (node: Node) => boolean,
-): Box[] => referenceBoxes(nodes, vueFlowBox, exclude, snapTo);
+  angleOf?: AngleOf<Node>,
+): Box[] => referenceBoxes(nodes, (node) => vueFlowBox(node, angleOf), exclude, snapTo);
 
 /**
  * The pointer event under a d3-drag event (its `sourceEvent` is typed `any`),

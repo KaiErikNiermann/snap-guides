@@ -11,6 +11,12 @@ export interface SizedNode {
   readonly height?: number | undefined;
 }
 
+/** How a node is turned, in radians about its centre: the `angleOf` option of every adapter hook. */
+export type AngleOf<Node> = (node: Node) => number | undefined;
+
+/** `box` turned by `angle` when that is set and not 0; an upright box keeps no `angle` key. */
+export const turnedBy = (box: Box, angle: number | undefined): Box => (angle === undefined || angle === 0 ? box : { ...box, angle });
+
 /** A node's measured size, or `null` before it is measured. */
 export const nodeSize = (node: SizedNode): { width: number; height: number } | null => {
   const width = node.measured?.width ?? node.width;

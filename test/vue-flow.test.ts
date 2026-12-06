@@ -62,6 +62,13 @@ describe("vueFlowReferences", () => {
     expect(boxes.map((box) => box.id)).toEqual(["a"]);
   });
 
+  it("turns each box by angleOf its node, the live box too", () => {
+    const turned = [{ ...node("a"), data: { angle: 0.5 } }, { ...node("b"), data: { angle: 0 } }];
+    expect(vueFlowReferences(turned, [], () => true, (n) => n.data.angle).map((box) => box.angle)).toEqual([0.5, undefined]);
+    const [first] = turned;
+    expect(first && vueFlowLiveBox(first, undefined, (n) => n.data.angle)?.angle).toBe(0.5);
+  });
+
   it("lets snapTo see the whole node", () => {
     const tagged = [{ ...node("a"), data: { snap: true } }, { ...node("b"), data: { snap: false } }];
     expect(vueFlowReferences(tagged, [], (n) => n.data.snap).map((box) => box.id)).toEqual(["a"]);

@@ -34,7 +34,7 @@ import { createDragGesture, NO_GUIDES, xyflowDraggedBox, xyflowDragItems, xyflow
 
 type DragEvent = MouseEvent | TouchEvent;
 
-/** The options of `useNodeSnap`: the snapping options, `snapTo` and `suspend`. */
+/** The options of `useNodeSnap`: the snapping options, `snapTo`, `angleOf` and `suspend`. */
 export type NodeSnapOptions<NodeType extends Node = Node> = AdapterOptions<NodeType, DragEvent>;
 
 export interface NodeSnap<NodeType extends Node = Node> {
@@ -65,17 +65,18 @@ export const useNodeSnap = <NodeType extends Node = Node>(options: NodeSnapOptio
   );
 
   const snapTo = useCallback((node: NodeType) => (latest.current.snapTo ?? (() => true))(node), []);
+  const angleOf = useCallback((node: NodeType) => latest.current.angleOf?.(node), []);
 
   const onNodeDrag = useCallback<OnNodeDrag<NodeType>>(
     (event, _node, nodes) => {
       const { nodeLookup } = stores.nodesStore.getState();
-      const moving = nodes.map((node) => xyflowDraggedBox(nodeLookup, node)).filter((box) => box !== null);
+      const moving = nodes.map((node) => xyflowDraggedBox(nodeLookup, node, angleOf)).filter((box) => box !== null);
       const ids = nodes.map((node) => node.id);
       const zoom = stores.viewportStore.getState().transform[2];
-      const offset = gesture.move(event, moving, () => xyflowReferences(nodeLookup, ids, snapTo), zoom);
+      const offset = gesture.move(event, moving, () => xyflowReferences(nodeLookup, ids, snapTo, angleOf), zoom);
       if (offset) stores.optionsStore.getState().updateNodePositions(xyflowDragItems(nodeLookup, nodes, offset), true);
     },
-    [stores, gesture, snapTo],
+    [stores, gesture, snapTo, angleOf],
   );
 
   const onNodeDragStop = useCallback<OnNodeDrag<NodeType>>(

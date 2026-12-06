@@ -57,8 +57,8 @@ export const useNodeSnap = (options: NodeSnapOptions = {}): NodeSnap => {
 
   flow.onNodeDrag(({ event, nodes }) => {
     const ids = nodes.map((node) => node.id);
-    const moving = nodes.flatMap((node) => vueFlowLiveBox(node, node.parentNode === undefined ? undefined : flow.findNode(node.parentNode)) ?? []);
-    const offset = gesture.move(event, moving, () => vueFlowReferences(flow.nodes.value, ids, snapTo), flow.viewport.value.zoom);
+    const moving = nodes.flatMap((node) => vueFlowLiveBox(node, node.parentNode === undefined ? undefined : flow.findNode(node.parentNode), options.angleOf) ?? []);
+    const offset = gesture.move(event, moving, () => vueFlowReferences(flow.nodes.value, ids, snapTo, options.angleOf), flow.viewport.value.zoom);
     if (!offset) return;
     void flow.emits.nodesChange(
       nodes.map((node) => ({

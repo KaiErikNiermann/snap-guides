@@ -5,8 +5,8 @@
  * writes back what the gesture says to write. Guides go out through
  * `onGuides`, so each adapter can keep them in its own reactive state.
  */
-import { createSnapper, type Box, type GapGuide, type Guide, type SnapOptions, type Vec } from "../core/index.js";
-import type { ResizeTarget } from "./boxes.js";
+import { createSnapper, snapAngle, type AngleOptions, type AngleTarget, type Box, type GapGuide, type Guide, type SnapOptions, type Vec } from "../core/index.js";
+import type { AngleOf, ResizeTarget } from "./boxes.js";
 
 /** The pointer event of a gesture, as far as the default `suspend` reads it. */
 export interface ModifierEvent {
@@ -22,6 +22,14 @@ export interface GestureOptions<Event extends ModifierEvent = ModifierEvent> ext
 export interface AdapterOptions<Node, Event extends ModifierEvent = ModifierEvent> extends GestureOptions<Event> {
   /** The nodes a dragged or resized node may snap to. Default: every node not being moved and not hidden. */
   readonly snapTo?: (node: Node) => boolean;
+  /**
+   * How each node is turned, in radians, clockwise about its centre, as the
+   * app draws it (for example with CSS `rotate()` on the node's content). The
+   * editors keep no rotation of their own, so without this every node is
+   * upright. A turned node snaps by its corners as drawn, and is not snapped
+   * while it is resized.
+   */
+  readonly angleOf?: AngleOf<Node>;
 }
 
 /** What to draw now. Both are empty between gestures. */
@@ -136,6 +144,66 @@ export const createResizeGesture = <Event extends ModifierEvent = ModifierEvent>
       stop();
       target = null;
       return last;
+    },
+  };
+};
+
+/** The pointer event of a rotate gesture, as far as the default `suspend` and `lock` read it. */
+export interface RotateEvent extends ModifierEvent {
+  readonly shiftKey: boolean;
+}
+
+/** The options of a rotate gesture: `snapAngle`'s step and threshold, and when to suspend it or lock it to steps. */
+export interface RotateOptions<Event extends RotateEvent = RotateEvent> extends Pick<AngleOptions, "step" | "threshold"> {
+  /** While this holds for the gesture's pointer event, the angle is not snapped. Default: Alt is held. */
+  readonly suspend?: (event: Event) => boolean;
+  /** While this holds, the angle locks to the nearest step whatever the threshold. Default: Shift is held. */
+  readonly lock?: (event: Event) => boolean;
+}
+
+/** The options every adapter's rotate hook takes: the rotate options, which nodes to snap to, and how nodes are turned. */
+export interface AdapterRotateOptions<Node, Event extends RotateEvent = RotateEvent> extends RotateOptions<Event> {
+  /** The nodes whose angle a rotated node may take. Default: every node but the rotated one and hidden ones. */
+  readonly snapTo?: (node: Node) => boolean;
+  /** How each node is turned, as for the drag and resize hooks. Without it, every other node is upright. */
+  readonly angleOf?: AngleOf<Node>;
+}
+
+export interface RotateGesture<Event extends RotateEvent = RotateEvent> {
+  /**
+   * Snap one rotate frame: `angle` is the node's unsnapped angle in radians,
+   * `references` the other nodes' boxes with their angles (called only when
+   * the angle is snapped). Returns the angle to draw.
+   */
+  move(event: Event, angle: number, references: () => readonly Pick<Box, "angle" | "id">[]): number;
+  /** End the rotation and clear what it snapped to. */
+  end(): void;
+}
+
+/** What a rotate gesture last snapped to, `{kind: "none"}` between gestures. */
+export const NO_TARGET: AngleTarget = { kind: "none" };
+
+export const createRotateGesture = <Event extends RotateEvent = RotateEvent>(
+  options: RotateOptions<Event>,
+  onTarget: (target: AngleTarget) => void,
+): RotateGesture<Event> => {
+  const suspend = options.suspend ?? ((event: Event) => event.altKey);
+  const lock = options.lock ?? ((event: Event) => event.shiftKey);
+  // The step and threshold are checked now, where they are given, not at the first move.
+  const angleOptions = { ...(options.step !== undefined && { step: options.step }), ...(options.threshold !== undefined && { threshold: options.threshold }) };
+  snapAngle(0, angleOptions);
+  return {
+    move: (event, angle, references) => {
+      if (suspend(event)) {
+        onTarget(NO_TARGET);
+        return angle;
+      }
+      const result = snapAngle(angle, { ...angleOptions, references: references(), lock: lock(event) });
+      onTarget(result.target);
+      return result.angle;
+    },
+    end: () => {
+      onTarget(NO_TARGET);
     },
   };
 };

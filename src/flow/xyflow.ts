@@ -6,7 +6,7 @@
  * to its own store.
  */
 import type { Box, Vec } from "../core/index.js";
-import { nodeSize, referenceBoxes, type SizedNode } from "./boxes.js";
+import { nodeSize, referenceBoxes, turnedBy, type AngleOf, type SizedNode } from "./boxes.js";
 
 /** The part of an xyflow internal node (`nodeLookup` entry) the adapters read. */
 export interface XyInternalNode<UserNode> extends SizedNode {
@@ -16,20 +16,33 @@ export interface XyInternalNode<UserNode> extends SizedNode {
   readonly internals: { readonly positionAbsolute: { readonly x: number; readonly y: number }; readonly userNode: UserNode };
 }
 
-/** The absolute box of an xyflow internal node, `null` while unmeasured or hidden. */
-const xyflowBox = <UserNode>(internal: XyInternalNode<UserNode>): Box | null => {
+/** The absolute box of an xyflow internal node, turned by `angleOf` its user node; `null` while unmeasured or hidden. */
+const xyflowBox = <UserNode>(internal: XyInternalNode<UserNode>, angleOf?: AngleOf<UserNode>): Box | null => {
   const dims = nodeSize(internal);
   if (!dims || internal.hidden) return null;
   const { x, y } = internal.internals.positionAbsolute;
-  return { x, y, ...dims, id: internal.id };
+  return turnedBy({ x, y, ...dims, id: internal.id }, angleOf?.(internal.internals.userNode));
 };
 
-/** The reference boxes of an xyflow `nodeLookup`, with `snapTo` asked about the user's node. */
+/** The reference boxes of an xyflow `nodeLookup`, with `snapTo` and `angleOf` asked about the user's node. */
 export const xyflowReferences = <UserNode>(
   lookup: ReadonlyMap<string, XyInternalNode<UserNode>>,
   exclude: readonly string[],
   snapTo: (node: UserNode) => boolean,
-): Box[] => referenceBoxes(lookup.values(), xyflowBox, exclude, (internal) => snapTo(internal.internals.userNode));
+  angleOf?: AngleOf<UserNode>,
+): Box[] =>
+  referenceBoxes(
+    lookup.values(),
+    (internal) => xyflowBox(internal, angleOf),
+    exclude,
+    (internal) => snapTo(internal.internals.userNode),
+  );
+
+/** The angle `angleOf` gives the user node `id` of an xyflow `nodeLookup`, `undefined` without one. */
+export const xyflowAngle = <UserNode>(lookup: ReadonlyMap<string, XyInternalNode<UserNode>>, id: string, angleOf?: AngleOf<UserNode>): number | undefined => {
+  const node = lookup.get(id)?.internals.userNode;
+  return node === undefined ? undefined : angleOf?.(node);
+};
 
 /** The absolute top-left of `id`'s parent in an xyflow `nodeLookup`, the origin when it has none. */
 export const xyflowParentOrigin = <UserNode>(lookup: ReadonlyMap<string, XyInternalNode<UserNode>>, id: string): { x: number; y: number } => {
@@ -46,11 +59,15 @@ export interface XyUserNode {
   readonly position: Vec;
 }
 
-/** A dragged node's absolute box, from the position xyflow just computed for it; `null` before it is measured. */
-export const xyflowDraggedBox = <UserNode>(lookup: ReadonlyMap<string, XyInternalNode<UserNode>>, node: XyUserNode): Box | null => {
+/** A dragged node's absolute box, from the position xyflow just computed for it, turned by `angleOf`; `null` before it is measured. */
+export const xyflowDraggedBox = <UserNode extends XyUserNode>(
+  lookup: ReadonlyMap<string, XyInternalNode<UserNode>>,
+  node: UserNode,
+  angleOf?: AngleOf<UserNode>,
+): Box | null => {
   const measured = nodeSize(lookup.get(node.id) ?? {});
   const origin = xyflowParentOrigin(lookup, node.id);
-  return measured ? { x: origin.x + node.position.x, y: origin.y + node.position.y, ...measured, id: node.id } : null;
+  return measured ? turnedBy({ x: origin.x + node.position.x, y: origin.y + node.position.y, ...measured, id: node.id }, angleOf?.(node)) : null;
 };
 
 /** One entry of the map `updateNodePositions` takes, as far as xyflow reads it. */

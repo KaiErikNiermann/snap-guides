@@ -1,7 +1,18 @@
-/** Framework-free pieces of the node-editor adapters: reading boxes and resize handles, the drag and resize gesture state, and the xyflow reads and writes. */
-export { handleOfClasses, referenceBoxes, resizeTarget } from "./boxes.js";
-export { createDragGesture, createResizeGesture, NO_GUIDES, type AdapterOptions, type GuideState } from "./gestures.js";
+/** Framework-free pieces of the node-editor adapters: reading boxes and resize handles, the drag, resize and rotate gesture state, and the xyflow reads and writes. */
+export { handleOfClasses, referenceBoxes, resizeTarget, turnedBy, type AngleOf } from "./boxes.js";
 export {
+  createDragGesture,
+  createResizeGesture,
+  createRotateGesture,
+  NO_GUIDES,
+  NO_TARGET,
+  type AdapterOptions,
+  type AdapterRotateOptions,
+  type GuideState,
+  type RotateEvent,
+} from "./gestures.js";
+export {
+  xyflowAngle,
   xyflowDraggedBox,
   xyflowDragItems,
   xyflowParentOrigin,

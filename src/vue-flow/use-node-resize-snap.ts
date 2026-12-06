@@ -33,7 +33,7 @@
 import { useVueFlow, type GraphNode } from "@vue-flow/core";
 import type { OnResize, OnResizeEnd, OnResizeStart } from "@vue-flow/node-resizer";
 import type { Box } from "../core/index.js";
-import { createResizeGesture, resizeTarget, type AdapterOptions } from "../flow/index.js";
+import { createResizeGesture, resizeTarget, turnedBy, type AdapterOptions } from "../flow/index.js";
 import { createGuideRefs, type GuideRefs } from "./guide-state.js";
 import { pointerEventOf, parentOrigin, vueFlowReferences } from "./nodes.js";
 
@@ -89,8 +89,9 @@ export const useNodeResizeSnap = (options: NodeResizeSnapOptions = {}): NodeResi
       const node = id === undefined ? undefined : flow.findNode(id);
       if (id === undefined || !source || !node) return;
       const origin = parentOrigin(parentOf(node));
-      const box: Box = { x: origin.x + params.x, y: origin.y + params.y, width: params.width, height: params.height, id };
-      const snapped = gesture.move(source, box, () => vueFlowReferences(flow.nodes.value, [id], snapTo), flow.viewport.value.zoom);
+      // A turned node comes back unsnapped: the core does not snap a rotated box's edges.
+      const box = turnedBy({ x: origin.x + params.x, y: origin.y + params.y, width: params.width, height: params.height, id }, options.angleOf?.(node));
+      const snapped = gesture.move(source, box, () => vueFlowReferences(flow.nodes.value, [id], snapTo, options.angleOf), flow.viewport.value.zoom);
       if (snapped) place(snapped);
     },
     onResizeEnd: () => {

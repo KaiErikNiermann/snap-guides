@@ -4,7 +4,18 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Box } from "../src/core/index.js";
-import { createDragGesture, createResizeGesture, handleOfClasses, xyflowReferences, type GuideState, type XyInternalNode } from "../src/flow/index.js";
+import type { AngleTarget } from "../src/core/index.js";
+import {
+  createDragGesture,
+  createResizeGesture,
+  createRotateGesture,
+  handleOfClasses,
+  turnedBy,
+  xyflowAngle,
+  xyflowReferences,
+  type GuideState,
+  type XyInternalNode,
+} from "../src/flow/index.js";
 
 describe("handleOfClasses", () => {
   it.each([
@@ -25,7 +36,8 @@ describe("handleOfClasses", () => {
   });
 });
 
-const lookupNode = (id: string, x: number, extra: Partial<XyInternalNode<{ id: string; tag?: string }>> = {}): XyInternalNode<{ id: string; tag?: string }> => ({
+type LookupUser = { id: string; tag?: string; angle?: number };
+const lookupNode = (id: string, x: number, extra: Partial<XyInternalNode<LookupUser>> = {}): XyInternalNode<LookupUser> => ({
   id,
   measured: { width: 20, height: 20 },
   internals: { positionAbsolute: { x, y: 0 }, userNode: { id } },
@@ -47,6 +59,30 @@ describe("xyflowReferences", () => {
       { x: 0, y: 0, width: 20, height: 20, id: "a" },
       { x: 90, y: 0, width: 10, height: 5, id: "d" },
     ]);
+  });
+
+  it("turns each box by angleOf its user node, and leaves an upright one without an angle", () => {
+    const turned = lookupNode("t", 0, { internals: { positionAbsolute: { x: 0, y: 0 }, userNode: { id: "t", angle: 0.5 } } });
+    const lookup = new Map([
+      ["t", turned],
+      ["u", lookupNode("u", 40)],
+    ]);
+    expect(xyflowReferences(lookup, [], () => true, (node) => node.angle)).toEqual([
+      { x: 0, y: 0, width: 20, height: 20, id: "t", angle: 0.5 },
+      { x: 40, y: 0, width: 20, height: 20, id: "u" },
+    ]);
+    expect(xyflowAngle(lookup, "t", (node) => node.angle)).toBe(0.5);
+    expect(xyflowAngle(lookup, "missing", (node) => node.angle)).toBeUndefined();
+    expect(xyflowAngle(lookup, "t")).toBeUndefined();
+  });
+});
+
+describe("turnedBy", () => {
+  const box: Box = { x: 0, y: 0, width: 1, height: 1 };
+  it("adds an angle other than 0, and nothing for 0 or none", () => {
+    expect(turnedBy(box, 1)).toEqual({ ...box, angle: 1 });
+    expect(turnedBy(box, 0)).toBe(box);
+    expect(turnedBy(box, undefined)).toBe(box);
   });
 });
 
@@ -109,5 +145,65 @@ describe("resize gesture", () => {
     expect(resize.move(alt, { x: 10, y: 40, width: 87, height: 20, id: "m" }, () => [reference], 1)).toBeNull();
     expect(resize.target).toEqual(target);
     expect(resize.end()).toBeNull();
+  });
+});
+
+describe("drag and resize gestures with turned nodes", () => {
+  it("snaps a turned node by its corner as drawn", () => {
+    // A 20 x 20 square turned 45 degrees, centred on (110, 50): its top tip is at y = 50 - 10 * sqrt 2.
+    const tip = 50 - 10 * Math.SQRT2;
+    const drag = createDragGesture({ gaps: false }, ignore);
+    // A tall reference, so its middle and bottom are out of reach of the square's points.
+    const below = { x: 0, y: tip + 3, width: 80, height: 60, id: "r" };
+    const offset = drag.move(plain, [{ x: 100, y: 40, width: 20, height: 20, angle: Math.PI / 4 }], () => [below], 1);
+    expect(offset?.y).toBeCloseTo(3, 9);
+  });
+
+  it("does not snap a turned node's resize", () => {
+    const resize = createResizeGesture({}, ignore);
+    resize.start({ id: "m", handle: { x: "high" } });
+    expect(resize.move(plain, { x: 10, y: 40, width: 87, height: 20, id: "m", angle: 0.3 }, () => [reference], 1)).toBeNull();
+  });
+});
+
+const recordTargets = () => {
+  const targets: AngleTarget[] = [];
+  return {
+    targets,
+    onTarget: (t: AngleTarget): void => {
+      targets.push(t);
+    },
+  };
+};
+const event = (keys: { altKey?: boolean; shiftKey?: boolean } = {}) => ({ altKey: false, shiftKey: false, ...keys });
+const DEG = Math.PI / 180;
+
+describe("rotate gesture", () => {
+  it("snaps to a step, or to another node's angle, and reports the target", () => {
+    const { targets, onTarget } = recordTargets();
+    const rotate = createRotateGesture({}, onTarget);
+    expect(rotate.move(event(), 31 * DEG, () => [])).toBeCloseTo(30 * DEG, 12);
+    expect(targets.at(-1)).toEqual({ kind: "step", index: 2 });
+    expect(rotate.move(event(), 11 * DEG, () => [{ id: "a", angle: 10 * DEG }])).toBe(10 * DEG);
+    expect(targets.at(-1)).toEqual({ kind: "references", ids: ["a"] });
+    rotate.end();
+    expect(targets.at(-1)).toEqual({ kind: "none" });
+  });
+
+  it("locks to steps while Shift is held, and lets go while Alt is held without asking for references", () => {
+    const { targets, onTarget } = recordTargets();
+    const rotate = createRotateGesture({}, onTarget);
+    expect(rotate.move(event({ shiftKey: true }), 38 * DEG, () => [])).toBeCloseTo(45 * DEG, 12);
+    let asked = false;
+    expect(rotate.move(event({ altKey: true }), 31 * DEG, () => ((asked = true), []))).toBe(31 * DEG);
+    expect(asked).toBe(false);
+    expect(targets.at(-1)).toEqual({ kind: "none" });
+  });
+
+  it("takes its own suspend and lock, and checks step and threshold where they are given", () => {
+    const rotate = createRotateGesture({ step: Math.PI / 4, lock: () => true, suspend: () => false }, ignore);
+    expect(rotate.move(event(), 30 * DEG, () => [])).toBeCloseTo(45 * DEG, 12);
+    expect(() => createRotateGesture({ threshold: -1 }, ignore)).toThrow(RangeError);
+    expect(() => createRotateGesture({ step: NaN }, ignore)).toThrow(RangeError);
   });
 });
