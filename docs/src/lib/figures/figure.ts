@@ -228,6 +228,8 @@ type Setting =
         readonly step: number;
       };
       readonly unit?: string;
+      /** Shown as the value times this: 180 / pi shows radians in degrees. */
+      readonly factor?: number;
     };
 
 /** What a figure's caption is written from. */

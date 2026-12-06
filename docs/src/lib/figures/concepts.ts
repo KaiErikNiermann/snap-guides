@@ -304,7 +304,7 @@ const angles: FigureProps = {
   label: "A box being rotated locks to steps or to another box's angle",
   mode: 'rotate',
   height: 220,
-  options: {step: Math.PI / 12},
+  options: {step: Math.PI / 12, threshold: 5 * DEGREE},
   boxes: [
     {...box('A', 80, 70, 120, 80), angle: 20 * DEGREE},
     {...box('M', 270, 80, 100, 60, true), angle: 21.4 * DEGREE},
@@ -320,8 +320,15 @@ const angles: FigureProps = {
         {label: 'off', value: 0},
       ],
     },
+    {
+      key: 'threshold',
+      label: 'threshold',
+      range: {min: 0, max: 10 * DEGREE, step: DEGREE},
+      unit: '°',
+      factor: 1 / DEGREE,
+    },
   ],
-  describe: ({frame}) => {
+  describe: ({frame, values}) => {
     const turn = frame.turn;
     if (!turn) return '';
     switch (turn.target.kind) {
@@ -332,7 +339,7 @@ const angles: FigureProps = {
         return `M locks to ${deg(turn.angle)}, a whole number of steps`;
       }
       case 'none': {
-        return `M is at ${deg(turn.angle)}: no step or box angle within 2°`;
+        return `M is at ${deg(turn.angle)}: no step or box angle within ${deg(Number(values['threshold']))}`;
       }
     }
   },

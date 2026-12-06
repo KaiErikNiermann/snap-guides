@@ -87,7 +87,7 @@ Drag M up and down: its top and bottom corners, not the corners of its unrotated
 
 `snapAngle(angle, options)` snaps the angle of a box being rotated. It locks to every multiple of `step` (15° by default, as Excalidraw does with <kbd>Shift</kbd> held; `0` turns steps off) and to the angle of each box in `references`, within `threshold` (2° by default). A box looks the same every quarter turn, so a reference at 20° also offers 110°, 200° and 290°, and an upright one every right angle. The nearest target wins, a reference on a tie with a step, and the result names it: `{kind: "step", index}`, `{kind: "references", ids}` or `{kind: "none"}`, so an editor can highlight the box whose angle it took. `lock: true` snaps to the nearest step whatever the distance, for a held <kbd>Shift</kbd>.
 
-Drag M's handle (or focus the figure and use the left and right arrow keys) to turn it: it takes A's angle, or B's, or a whole number of steps.
+Drag M's handle (or focus the figure and use the left and right arrow keys) to turn it: it takes A's angle, or B's, or a whole number of steps. The shaded arcs on the handle's path are where it snaps, `threshold` either side of each angle it locks to. The figure uses 5° so the arcs are easy to hit; an angle is a turn about the centre, so the same threshold covers more of the pointer's path the further out the handle is.
 
 <Figure {...scenes.angles} />
 

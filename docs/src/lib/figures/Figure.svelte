@@ -155,6 +155,47 @@
   const HANDLE = $derived(px(18));
   let hover = $state<string>('grab');
 
+  const isOnKnob = (p: Vec): boolean => {
+    const knob = rotateHandle(shown, HANDLE);
+    return Math.hypot(p.x - knob.x, p.y - knob.y) <= px(10);
+  };
+
+  // A rotate figure's snap region: an arc of the knob's path either side of
+  // each angle it locks to, so the reader sees where the knob will snap.
+  const angleReach = $derived(snapOptions.threshold ?? Math.PI / 90);
+  const snapArcs = $derived.by(() => {
+    if (mode !== 'rotate') return [];
+    const step = snapOptions.step ?? Math.PI / 12;
+    const steps =
+      step > 0 && Number.isFinite(step)
+        ? Array.from(
+            {length: Math.ceil((2 * Math.PI) / step)},
+            (_, k) => k * step
+          )
+        : [];
+    const quarters = scene.references.flatMap((b) =>
+      [0, 1, 2, 3].map((n) => (b.angle ?? 0) + (n * Math.PI) / 2)
+    );
+    const held =
+      frame.turn?.target.kind === 'none' ? undefined : frame.turn?.angle;
+    const centre = {
+      x: shown.x + shown.width / 2,
+      y: shown.y + shown.height / 2,
+    };
+    const d = shown.height / 2 + HANDLE;
+    const on = (a: number): string =>
+      `${centre.x + d * Math.sin(a)} ${centre.y - d * Math.cos(a)}`;
+    // A step and a reference often offer the same angle: draw it once.
+    const targets = new Map(
+      [...steps, ...quarters].map((a) => [wrapped(a).toFixed(9), a])
+    );
+    return [...targets].map(([key, a]) => ({
+      key,
+      d: `M ${on(a - angleReach)} A ${d} ${d} 0 0 1 ${on(a + angleReach)}`,
+      isHeld: held !== undefined && Math.abs(wrapped(held - a)) < 1e-9,
+    }));
+  });
+
   const world = (svg: SVGSVGElement, e: PointerEvent): Vec => {
     const ctm = svg.getScreenCTM();
     if (!ctm) return {x: 0, y: 0};
@@ -167,10 +208,10 @@
     const svg = e.currentTarget as SVGSVGElement;
     const p = world(svg, e);
     const grip = mode === 'resize' ? handleAt(shown, p, px(10)) : null;
-    const knob = rotateHandle(shown, HANDLE);
-    const isOnKnob = Math.hypot(p.x - knob.x, p.y - knob.y) <= px(10);
-    const isOnBox = isOn(shown, p) || (mode === 'rotate' && isOnKnob);
-    const canStart = mode === 'resize' ? grip !== null : isOnBox;
+    // A rotate figure turns from its knob only, as an editor's does: grabbed
+    // near the centre, a pixel of pointer travel would be several degrees.
+    const isGrabbed = mode === 'rotate' ? isOnKnob(p) : isOn(shown, p);
+    const canStart = mode === 'resize' ? grip !== null : isGrabbed;
     if (!canStart) return;
     // A gesture starts from what is drawn, as an editor's does.
     raw = shown;
@@ -186,7 +227,9 @@
     const p = world(svg, e);
     if (!drag || drag.pointer !== e.pointerId) {
       const grip = mode === 'resize' ? handleAt(shown, p, px(10)) : null;
-      hover = grip ? handleCursor(grip) : 'grab';
+      const isIdle = mode === 'rotate' && !isOnKnob(p);
+      if (grip) hover = handleCursor(grip);
+      else hover = isIdle ? 'default' : 'grab';
       return;
     }
     if (mode === 'rotate') {
@@ -339,12 +382,6 @@
         stroke-dasharray="{px(4)} {px(3)}"
       />
     {/if}
-    {#if mode === 'rotate'}
-      {@const knob = rotateHandle(shown, HANDLE)}
-      {@const top = rotateHandle(shown, 0)}
-      <line class="stem" x1={top.x} y1={top.y} x2={knob.x} y2={knob.y} />
-      <circle class="knob" cx={knob.x} cy={knob.y} r={px(5)} />
-    {/if}
     <rect
       class="box moving"
       transform={turned(shown)}
@@ -362,6 +399,21 @@
       >
         {scene.moving.label}
       </text>
+    {/if}
+
+    {#each snapArcs as arc (arc.key)}
+      <path
+        class="snap-arc"
+        class:held={arc.isHeld}
+        d={arc.d}
+        stroke-width={px(10)}
+      />
+    {/each}
+    {#if mode === 'rotate'}
+      {@const knob = rotateHandle(shown, HANDLE)}
+      {@const top = rotateHandle(shown, 0)}
+      <line class="stem" x1={top.x} y1={top.y} x2={knob.x} y2={knob.y} />
+      <circle class="knob" cx={knob.x} cy={knob.y} r={px(5)} />
     {/if}
 
     {#if points}
@@ -433,7 +485,11 @@
                   (values[setting.key] = Number(e.currentTarget.value))}
               />
               <span class="value">
-                {num(Number(values[setting.key]))}{setting.unit ?? ''}
+                {num(
+                  Math.round(
+                    Number(values[setting.key]) * (setting.factor ?? 1) * 10
+                  ) / 10
+                )}{setting.unit ?? ''}
               </span>
             </label>
           {/if}
@@ -534,6 +590,15 @@
 
   .reach {
     fill: color-mix(in oklch, var(--color-accent) 10%, transparent);
+  }
+
+  .snap-arc {
+    fill: none;
+    stroke: color-mix(in oklch, var(--color-accent) 10%, transparent);
+  }
+
+  .snap-arc.held {
+    stroke: color-mix(in oklch, var(--color-guide) 30%, transparent);
   }
 
   .release {
