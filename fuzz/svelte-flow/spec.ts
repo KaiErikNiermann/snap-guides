@@ -37,14 +37,17 @@ type Turn = {
   readonly shift: boolean;
   readonly alt: boolean;
   readonly refs: Record<string, number>;
+  /** What the previous move of the same turn snapped to, null on a turn's first move. */
+  readonly held: { readonly angle: number; readonly target: Target } | null;
 };
 
 /** Positions are compared to this many px, angles to this many radians. */
 const TOL = 0.01;
 const ANGLE_TOL = 1e-9;
-/** The adapter's defaults: 15° steps, 2° reach, half a step with Shift. */
+/** The adapter's defaults: 15° steps, 2° reach, a held target kept to 1.5 times that, half a step with Shift. */
 const STEP = Math.PI / 12;
 const REACH = Math.PI / 90;
+const RELEASE = 1.5;
 
 const model = extract((s): Model[] => JSON.parse(s.document.querySelector<HTMLElement>(".fuzz-root")?.dataset["model"] ?? "[]") as Model[]);
 const cards = extract((s): Card[] => {
@@ -137,12 +140,18 @@ export const turnKeepsSnappedAngle = always(() => {
   const turn = lastTurn.current;
   return turn === null || near(model.current.find((m) => m.id === turn.id)?.angle ?? NaN, turn.angle, ANGLE_TOL);
 });
-/** Alt leaves the angle alone; otherwise it moves at most the reach, or half a step with Shift. */
+/** Alt leaves the angle alone; otherwise it moves at most the reach (a held target's), or half a step with Shift. */
 export const turnWithinReach = always(() => {
   const turn = lastTurn.current;
   if (turn === null) return true;
   if (turn.alt) return turn.angle === turn.raw && turn.target.kind === "none";
-  return Math.abs(turn.angle - turn.raw) <= (turn.shift ? STEP / 2 : REACH) + ANGLE_TOL;
+  return Math.abs(turn.angle - turn.raw) <= (turn.shift ? STEP / 2 : REACH * RELEASE) + ANGLE_TOL;
+});
+/** Past the reach, only a hold explains the snap: the turn keeps the angle and target its last move had. */
+export const turnPastReachIsHeld = always(() => {
+  const turn = lastTurn.current;
+  const isWithinReach = turn === null || turn.alt || turn.shift || Math.abs(turn.angle - turn.raw) <= REACH + ANGLE_TOL;
+  return isWithinReach || (turn.held !== null && turn.held.angle === turn.angle && turn.held.target.kind === turn.target.kind && turn.target.kind !== "none");
 });
 export const turnLandsOnTarget = always(() => {
   const turn = lastTurn.current;
@@ -271,10 +280,18 @@ const resizes = actions(() =>
   NODES.flatMap((i) => HANDLES.flatMap((h, hi) => DELTAS.filter((_, di) => di % 2 === 0).map((d, di) => resize(i, h, d, -d / 2 + di, 1 + ((hi + di) % 4), (hi + di) % 5 === 0, (i + hi + di) % 3 === 0)))),
 );
 const turns = actions(() => NODES.flatMap((i) => DEGREES.flatMap((deg, di) => [turn(i, deg, 2 + (di % 8), false, false), turn(i, deg, 3, di % 2 === 0, di % 2 === 1)])));
+/**
+ * One-move turns that land between the reach (2°) and a held target's reach
+ * (3°), and just inside the reach: where a hold shows, and a hold that
+ * outlived its turn would show on the next turn of the same node.
+ */
+const NUDGES = [-2.8, -2.5, -1, 1, 2.5, 2.8];
+const nudges = actions(() => NODES.flatMap((i) => NUDGES.map((deg) => turn(i, deg, 1, false, false))));
 
 export const uiActions = weighted([
   [10, drags],
   [5, resizes],
   [6, turns],
+  [4, nudges],
   [1, actions(() => ["Wait"])],
 ]);

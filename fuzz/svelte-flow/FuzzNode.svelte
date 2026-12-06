@@ -20,6 +20,8 @@
   const onknobdown = (e: PointerEvent): void => {
     if (!card) return;
     active.turning = true;
+    // What this turn's previous move snapped to, for the spec's hold check.
+    let held: { angle: number; target: unknown } | null = null;
     startRotate(e, {
       element: card,
       angle,
@@ -28,7 +30,8 @@
         updateNodeData(id, { angle: snapped });
         // The spec checks each snap after the fact, since a turn is one action.
         const refs = rotate.target.kind === "references" ? Object.fromEntries(rotate.target.ids.map((other) => [other, getNode(other)?.data["angle"] ?? 0])) : {};
-        document.body.dataset["lastTurn"] = JSON.stringify({ id, raw, angle: snapped, target: rotate.target, shift: event.shiftKey, alt: event.altKey, refs });
+        document.body.dataset["lastTurn"] = JSON.stringify({ id, raw, angle: snapped, target: rotate.target, shift: event.shiftKey, alt: event.altKey, refs, held });
+        held = event.altKey ? null : { angle: snapped, target: rotate.target };
       },
       onEnd: () => {
         active.turning = false;
