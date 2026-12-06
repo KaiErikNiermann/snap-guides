@@ -22,8 +22,8 @@ const config: KnipConfig = {
     },
     docs: {
       // mdsvex loads src/lib/markdown.ts by name (its `components` option).
-      entry: ["src/routes/**/*.{svelte,ts,md}", "highlight.ts", "src/lib/markdown.ts"],
-      project: ["src/**/*.{ts,svelte,css,md}", "*.ts"],
+      entry: ["src/routes/**/*.{svelte,ts,md}", "highlight.ts", "src/lib/markdown.ts", "scripts/**/*.ts"],
+      project: ["src/**/*.{ts,svelte,css,md}", "*.ts", "scripts/**/*.ts"],
       // The docs' semgrep runs from a Poetry venv (docs/.lint).
       ignoreBinaries: ["poetry"],
     },

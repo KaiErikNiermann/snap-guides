@@ -104,6 +104,18 @@ board port="6430" host=env("BACKLOG_BOARD_HOST", ""):
 docs-build:
     pnpm --dir docs run build
 
+# Photograph the README's preview (a Svelte Flow board mid-snap) into .github/assets/preview.png
+readme-preview:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p .scratch .github/assets
+    [ -n "${SKIP_BUILD:-}" ] || pnpm --dir docs run build
+    (cd docs && exec node_modules/.bin/vite preview --port 4318 --strictPort) > .scratch/readme-preview.log 2>&1 &
+    server=$!
+    trap 'kill "$server" 2>/dev/null || true' EXIT
+    for _ in $(seq 1 30); do curl -fs -o /dev/null http://localhost:4318/preview && break; sleep 1; done
+    node docs/scripts/readme-preview.ts http://localhost:4318 .github/assets/preview.png
+
 # --- Fuzzing ---
 
 # Fuzz the plain DOM example with Bombadil: random drags, Alt and nudges against LTL properties (e.g. `just fuzz-dom 10m`)
