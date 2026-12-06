@@ -1,0 +1,42 @@
+/* The nodes of the three flow demos, whatever the editor: a card turned by
+   its node's angle (`--card-angle`), with the rotate knob above it. The
+   editor's own node element stays upright and unstyled; the card fills it
+   and turns about its centre, as the adapters' `angleOf` assumes. */
+@layer components {
+  .flow-card {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    block-size: 100%;
+    border: var(--hairline);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    rotate: var(--card-angle, 0rad);
+  }
+
+  .flow-card[data-selected='true'] {
+    border-color: var(--color-accent);
+  }
+
+  /* The nodes whose angle a rotation just took. */
+  .flow-card[data-matched='true'] {
+    border-color: var(--color-guide);
+  }
+
+  .flow-knob {
+    position: absolute;
+    inset-block-start: calc(var(--space-6) * -1);
+    inset-inline-start: 50%;
+    inline-size: var(--space-3);
+    block-size: var(--space-3);
+    border: 1px solid var(--color-accent);
+    border-radius: 100%;
+    background: var(--color-surface);
+    cursor: grab;
+    translate: -50% 0;
+  }
+}

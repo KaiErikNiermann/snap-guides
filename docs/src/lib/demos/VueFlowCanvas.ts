@@ -6,9 +6,16 @@
 import {
   SnapGuides,
   useNodeResizeSnap,
+  useNodeRotateSnap,
   useNodeSnap,
 } from '@appulsauce/snap-guides/vue-flow';
-import {Position, VueFlow, type Edge, type Node} from '@vue-flow/core';
+import {
+  Position,
+  VueFlow,
+  type Edge,
+  type GraphNode,
+  type Node,
+} from '@vue-flow/core';
 import {defineComponent, h, ref, type Component} from 'vue';
 
 import {demoBoxes} from './layout.ts';
@@ -34,12 +41,18 @@ const EDGES: Edge[] = [
   {id: 'c-e', source: 'c', target: 'e'},
 ];
 
+// Vue Flow keeps no rotation: each node's angle is in its data, in radians,
+// and every hook reads it from there.
+const angleOf = (node: GraphNode): number | undefined =>
+  typeof node.data?.angle === 'number' ? node.data.angle : undefined;
+
 export const VueFlowCanvas = defineComponent({
   name: 'VueFlowCanvas',
   setup() {
-    const snap = useNodeSnap();
-    const resize = useNodeResizeSnap();
-    const nodeTypes = {resizable: createResizableNode(resize)};
+    const snap = useNodeSnap({angleOf});
+    const resize = useNodeResizeSnap({angleOf});
+    const rotate = useNodeRotateSnap({angleOf});
+    const nodeTypes = {resizable: createResizableNode(resize, rotate)};
 
     const nodes = ref<Node[]>(
       demoBoxes(600, 300).map(({id, x, y, width, height}) => ({
@@ -48,7 +61,10 @@ export const VueFlowCanvas = defineComponent({
         position: {x, y},
         width,
         height,
-        data: {label: LABELS[id] ?? id},
+        data: {
+          label: LABELS[id] ?? id,
+          ...(id === 'c' && {angle: Math.PI / 12}),
+        },
         // Left to right: inputs on the left of each node, outputs on the right.
         sourcePosition: Position.Right,
         targetPosition: Position.Left,

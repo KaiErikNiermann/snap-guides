@@ -77,6 +77,31 @@ Vue Flow applies its own position for a frame and then calls the drag hook, all 
 
 The resizer emits `resize` with the unsnapped box and then triggers that box as a change in the same task, so the adapter triggers the snapped box in a microtask after it, where it is applied last and before anything is painted. When the resize ends the resizer clears its resizing flag and leaves the size alone, so the last snapped box stays. The handle being dragged is read from the resize control the gesture began on. It takes the same options as `useNodeSnap` (`snapTo`, `suspend`, `flowId`, and everything in [Options](/docs/guide/options)); Alt suspends it too. Limits: a snapped edge can move a node past `minWidth`, `maxWidth` or `keepAspectRatio`, which the resizer enforces only on the unsnapped box, and children of a resized node are not shifted when its top-left snaps.
 
+## Rotated nodes
+
+Vue Flow has no rotation of its own, so an app that turns nodes keeps each node's angle itself, in its data for example, and draws it by turning the node's content with CSS `rotate()` about its centre (the default `transform-origin`). Tell the hooks where the angle is with `angleOf`, in radians, clockwise on screen. `useNodeSnap` then snaps a turned node by its corners as drawn, and other nodes offer theirs, as in [Rotation](/docs/guide/concepts#rotation). `useNodeResizeSnap` leaves a turned node's resize unsnapped. Pass the same `angleOf` to every hook.
+
+`useNodeRotateSnap` snaps the angle while the app's own rotate handle turns a node: pass each unsnapped angle to `snap(event, id, angle)` and store what it returns. It locks to 15° steps and to other nodes' angles up to quarter turns, within 2° (`step` and `threshold` change them, see [Snapping an angle](/docs/guide/concepts#snapping-an-angle)), locks to steps whatever the distance while <kbd>Shift</kbd> is held (`lock`), and lets go while <kbd>Alt</kbd> is held (`suspend`). Its `target` says what it snapped to; with `kind: "references"`, `ids` names the nodes whose angle it took, to highlight them. Call `end()` when the rotation ends. The [example](/examples/vue-flow) turns its nodes with a knob built this way.
+
+```ts
+import {useNodeRotateSnap, useNodeSnap} from '@appulsauce/snap-guides/vue-flow';
+import type {GraphNode} from '@vue-flow/core';
+declare const event: PointerEvent;
+declare const unsnapped: number;
+// ---cut---
+// Each node keeps its angle, in radians, in its data.
+const angleOf = (node: GraphNode): number | undefined =>
+  typeof node.data?.['angle'] === 'number' ? node.data['angle'] : undefined;
+
+const snap = useNodeSnap({angleOf});
+const rotate = useNodeRotateSnap({angleOf});
+
+// In the rotate handle's pointer move, for node "check":
+const angle = rotate.snap(event, 'check', unsnapped);
+```
+
+The editors measure a node's connection handles on its upright box, so edges keep meeting the sides of the unturned node.
+
 ## Options
 
 Everything in [Options](/docs/guide/options), plus:
@@ -86,6 +111,7 @@ Everything in [Options](/docs/guide/options), plus:
 | `flowId`  | the flow the component belongs to     | the id of the flow to hook into, as for `useVueFlow(id)`           |
 | `snapTo`  | every node not dragged and not hidden | `(node) => boolean`: which nodes a dragged node may snap to        |
 | `suspend` | Alt is held                           | `(event) => boolean`: while it holds, snapping is off              |
+| `angleOf` | none: every node is upright | `(node) => number \| undefined`: how the node is turned, in radians (see [Rotated nodes](#rotated-nodes)) |
 
 ```ts
 import {useNodeSnap} from '@appulsauce/snap-guides/vue-flow';

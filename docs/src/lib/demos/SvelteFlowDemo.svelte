@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import '@xyflow/svelte/dist/style.css';
+  import './flow-node.css';
   import {SvelteFlowProvider} from '@xyflow/svelte';
 
   import SvelteFlowCanvas from './SvelteFlowCanvas.svelte';

@@ -6,6 +6,7 @@
 <script lang="ts">
   import '@vue-flow/core/dist/style.css';
   import '@vue-flow/node-resizer/dist/style.css';
+  import './flow-node.css';
 
   let host = $state<HTMLElement>();
 
@@ -39,25 +40,6 @@
     justify-self: stretch;
     block-size: var(--demo-canvas-height);
     --snap-guide-color: var(--color-guide);
-  }
-
-  .canvas :global(.vue-flow__node-resizable) {
-    border: var(--hairline);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    color: var(--color-ink);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-  }
-
-  .canvas :global(.vue-flow__node-resizable.selected) {
-    border-color: var(--color-accent);
-  }
-
-  .canvas :global(.vue-flow__node-resizable .label) {
-    display: grid;
-    place-items: center;
-    block-size: 100%;
   }
 
   .canvas :global(.vue-flow__edge-path) {

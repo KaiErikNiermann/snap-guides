@@ -97,6 +97,33 @@ export function ResizableNode({selected}: NodeProps) {
 
 The resizer calls `onResize` with the unsnapped box and emits that box as changes in the same task, and again when the resize ends, so the adapter emits the snapped box in a microtask after each, where it is applied last. The handle being dragged is read from the resize control the gesture began on. It takes the same options as `useNodeSnap` (`snapTo`, `suspend`, and everything in [Options](/docs/guide/options)); Alt suspends it too. Limits: a snapped edge can move a node past `minWidth`, `maxWidth` or `keepAspectRatio`, which xyflow enforces only on the unsnapped box, children of a resized node are not shifted when its top-left snaps, and node origins other than the default `[0, 0]` are not handled.
 
+## Rotated nodes
+
+React Flow has no rotation of its own, so an app that turns nodes keeps each node's angle itself, in its data for example, and draws it by turning the node's content with CSS `rotate()` about its centre (the default `transform-origin`). Tell the hooks where the angle is with `angleOf`, in radians, clockwise on screen. `useNodeSnap` then snaps a turned node by its corners as drawn, and other nodes offer theirs, as in [Rotation](/docs/guide/concepts#rotation). `useNodeResizeSnap` leaves a turned node's resize unsnapped. Pass the same `angleOf` to every hook.
+
+`useNodeRotateSnap` snaps the angle while the app's own rotate handle turns a node: pass each unsnapped angle to `snap(event, id, angle)` and store what it returns. It locks to 15° steps and to other nodes' angles up to quarter turns, within 2° (`step` and `threshold` change them, see [Snapping an angle](/docs/guide/concepts#snapping-an-angle)), locks to steps whatever the distance while <kbd>Shift</kbd> is held (`lock`), and lets go while <kbd>Alt</kbd> is held (`suspend`). Its `target` says what it snapped to; with `kind: "references"`, `ids` names the nodes whose angle it took, to highlight them. Call `end()` when the rotation ends. The [example](/examples/react-flow) turns its nodes with a knob built this way.
+
+```tsx
+// @jsx: react-jsx
+// ---cut-start---
+import {useNodeRotateSnap, useNodeSnap} from '@appulsauce/snap-guides/xyflow-react';
+import type {Node} from '@xyflow/react';
+declare const event: PointerEvent;
+declare const unsnapped: number;
+// ---cut-end---
+// Each node keeps its angle, in radians, in its data.
+const angleOf = (node: Node): number | undefined =>
+  typeof node.data?.['angle'] === 'number' ? node.data['angle'] : undefined;
+
+const snap = useNodeSnap({angleOf});
+const rotate = useNodeRotateSnap({angleOf});
+
+// In the rotate handle's pointer move, for node "check":
+const angle = rotate.snap(event, 'check', unsnapped);
+```
+
+The editors measure a node's connection handles on its upright box, so edges keep meeting the sides of the unturned node.
+
 ## Options
 
 Everything in [Options](/docs/guide/options), plus:
@@ -105,6 +132,7 @@ Everything in [Options](/docs/guide/options), plus:
 | --------- | ------------------------------------- | ------------------------------------------------------------- |
 | `snapTo`  | every node not dragged and not hidden | `(node) => boolean`: which nodes a dragged node may snap to   |
 | `suspend` | Alt is held                           | `(event) => boolean`: while it holds, snapping is off         |
+| `angleOf` | none: every node is upright | `(node) => number \| undefined`: how the node is turned, in radians (see [Rotated nodes](#rotated-nodes)) |
 
 `snapTo` and `suspend` are read when an event arrives, so an inline function is fine. The snapping options (`threshold`, `centers`, and the rest) are read once, at the first render.
 

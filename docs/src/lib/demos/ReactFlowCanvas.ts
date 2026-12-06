@@ -1,6 +1,6 @@
 /**
- * A React Flow canvas whose nodes snap to each other and to their resized
- * edges. Written with createElement so it stays a plain module the Svelte
+ * A React Flow canvas whose nodes snap to each other, to their resized edges
+ * and to each other's angles while turned by their knob. Written with createElement so it stays a plain module the Svelte
  * demo mounts; the five boxes come from the same layout as the other demos.
  * `useNodeSnap` and `useNodeResizeSnap` read the flow's store, so they run in
  * a component under the provider, not in the one that renders `ReactFlow`.
@@ -8,8 +8,10 @@
 import {
   SnapGuides,
   useNodeResizeSnap,
+  useNodeRotateSnap,
   useNodeSnap,
   type NodeResizeSnap,
+  type NodeRotateSnap,
 } from '@appulsauce/snap-guides/xyflow-react';
 import {
   Background,
@@ -19,6 +21,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useNodesState,
+  useReactFlow,
   type Edge,
   type Node,
   type NodeProps,
@@ -29,38 +32,87 @@ import {
   Fragment,
   useContext,
   useMemo,
+  useRef,
+  type CSSProperties,
+  type PointerEvent,
   type ReactElement,
 } from 'react';
 
 import {demoBoxes} from './layout.ts';
+import {startRotate} from './rotate-handle.ts';
 
-type DemoNode = Node<{label: string}, 'resizable'>;
+/** React Flow keeps no rotation: each node's angle is in its data, in radians. */
+type DemoNode = Node<{label: string; angle?: number}, 'resizable'>;
 
-/** The resize handlers, handed to the nodes through context so they keep one identity. */
-type ResizeHandlers = Pick<
+const angleOf = (node: DemoNode): number | undefined => node.data.angle;
+
+/** The resize and rotate snapping, handed to the nodes through context so they keep one identity. */
+type NodeHandlers = Pick<
   NodeResizeSnap,
   'onResizeStart' | 'onResize' | 'onResizeEnd'
->;
+> &
+  NodeRotateSnap;
 
-const ResizeContext = createContext<ResizeHandlers | null>(null);
+const HandlerContext = createContext<NodeHandlers | null>(null);
 
-/** A node with resize handles that snap, shown while the node is selected. */
-function ResizableNode({data, selected}: NodeProps<DemoNode>): ReactElement {
-  const resize = useContext(ResizeContext);
-  if (!resize) throw new Error('ResizableNode needs the ResizeContext');
+/**
+ * A node whose card is turned by its angle, with resize handles and a rotate
+ * knob shown while it is selected. A turned node has no resizer, since its
+ * resize is not snapped.
+ */
+function ResizableNode({
+  id,
+  data,
+  selected,
+}: NodeProps<DemoNode>): ReactElement {
+  const handlers = useContext(HandlerContext);
+  if (!handlers) throw new Error('ResizableNode needs the HandlerContext');
+  const {updateNodeData} = useReactFlow<DemoNode>();
+  const card = useRef<HTMLDivElement>(null);
+  const angle = data.angle ?? 0;
+  const {target} = handlers;
+  const isMatched = target.kind === 'references' && target.ids.includes(id);
+  const onKnobDown = (e: PointerEvent<HTMLButtonElement>): void => {
+    if (!card.current) return;
+    startRotate(e.nativeEvent, {
+      element: card.current,
+      angle,
+      onTurn: (raw, event) => {
+        updateNodeData(id, {angle: handlers.snap(event, id, raw)});
+      },
+      onEnd: handlers.end,
+    });
+  };
   return createElement(
     Fragment,
     null,
     createElement(NodeResizer, {
-      isVisible: selected,
+      isVisible: selected && angle === 0,
       minWidth: 60,
       minHeight: 30,
-      onResizeStart: resize.onResizeStart,
-      onResize: resize.onResize,
-      onResizeEnd: resize.onResizeEnd,
+      onResizeStart: handlers.onResizeStart,
+      onResize: handlers.onResize,
+      onResizeEnd: handlers.onResizeEnd,
     }),
     createElement(Handle, {type: 'target', position: Position.Left}),
-    createElement('div', {className: 'label'}, data.label),
+    createElement(
+      'div',
+      {
+        ref: card,
+        className: 'flow-card',
+        'data-selected': selected,
+        'data-matched': isMatched,
+        style: {'--card-angle': `${String(angle)}rad`} as CSSProperties,
+      },
+      data.label,
+      selected &&
+        createElement('button', {
+          type: 'button',
+          className: 'flow-knob nodrag',
+          'aria-label': `Rotate ${data.label}`,
+          onPointerDown: onKnobDown,
+        })
+    ),
     createElement(Handle, {type: 'source', position: Position.Right})
   );
 }
@@ -71,9 +123,11 @@ const NODE_TYPES = {resizable: ResizableNode};
 const INITIAL_NODES: DemoNode[] = demoBoxes(640, 360).map((box) => ({
   id: box.id,
   type: 'resizable',
-  className: 'box',
   position: {x: box.x, y: box.y},
-  data: {label: box.id.toUpperCase()},
+  data: {
+    label: box.id.toUpperCase(),
+    ...(box.id === 'c' && {angle: Math.PI / 12}),
+  },
   sourcePosition: Position.Right,
   targetPosition: Position.Left,
   width: box.width,
@@ -89,15 +143,16 @@ const EDGES: Edge[] = [
 
 function Canvas({dark}: {dark: boolean}): ReactElement {
   const [nodes, , onNodesChange] = useNodesState(INITIAL_NODES);
-  const snap = useNodeSnap();
-  const resize = useNodeResizeSnap();
+  const snap = useNodeSnap({angleOf});
+  const resize = useNodeResizeSnap({angleOf});
+  const rotate = useNodeRotateSnap({angleOf});
   const {onResizeStart, onResize, onResizeEnd} = resize;
   const handlers = useMemo(
-    () => ({onResizeStart, onResize, onResizeEnd}),
-    [onResizeStart, onResize, onResizeEnd]
+    () => ({onResizeStart, onResize, onResizeEnd, ...rotate}),
+    [onResizeStart, onResize, onResizeEnd, rotate]
   );
   return createElement(
-    ResizeContext,
+    HandlerContext,
     {value: handlers},
     createElement(
       ReactFlow<DemoNode>,

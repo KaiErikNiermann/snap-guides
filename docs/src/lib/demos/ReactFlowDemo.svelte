@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import '@xyflow/react/dist/style.css';
+  import './flow-node.css';
   import {createElement} from 'react';
   import {createRoot, type Root} from 'react-dom/client';
 
@@ -42,18 +43,5 @@
   /* xyflow sets its attribution at 10px, under the site's 12px floor. */
   .canvas :global(.react-flow__attribution) {
     font-size: var(--text-xs);
-  }
-
-  :global(.react-flow__node.box) {
-    background: var(--xy-node-background-color-default);
-    border: 1px solid var(--xy-node-border-default);
-    border-radius: 3px;
-    font-size: 12px;
-  }
-
-  :global(.react-flow__node.box .label) {
-    display: grid;
-    place-items: center;
-    block-size: 100%;
   }
 </style>

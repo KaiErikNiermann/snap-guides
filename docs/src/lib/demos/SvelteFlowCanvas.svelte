@@ -7,6 +7,7 @@
   import {
     SnapGuides,
     useNodeResizeSnap,
+    useNodeRotateSnap,
     useNodeSnap,
   } from '@appulsauce/snap-guides/xyflow-svelte';
   import {
@@ -20,8 +21,13 @@
   import ResizableNode from './ResizableNode.svelte';
   import {theme} from '#lib/theme.svelte.ts';
 
-  const snap = useNodeSnap();
-  const resize = useNodeResizeSnap();
+  // Svelte Flow keeps no rotation: each node's angle is in its data, in
+  // radians, and every hook reads it from there.
+  const angleOf = (node: Node): number | undefined =>
+    typeof node.data['angle'] === 'number' ? node.data['angle'] : undefined;
+  const snap = useNodeSnap({angleOf});
+  const resize = useNodeResizeSnap({angleOf});
+  const rotate = useNodeRotateSnap({angleOf});
   const nodeTypes = {resizable: ResizableNode};
 
   // Left to right: inputs on the left of each node, outputs on the right.
@@ -32,9 +38,8 @@
       id: 'source',
       type: 'resizable',
       position: {x: 0, y: 40},
-      data: {label: 'Source', resize},
+      data: {label: 'Source', resize, rotate},
       ...sides,
-      class: 'box',
       width: 110,
       height: 40,
     },
@@ -42,9 +47,8 @@
       id: 'parse',
       type: 'resizable',
       position: {x: 230, y: 0},
-      data: {label: 'Parse', resize},
+      data: {label: 'Parse', resize, rotate},
       ...sides,
-      class: 'box',
       width: 110,
       height: 40,
     },
@@ -52,9 +56,8 @@
       id: 'check',
       type: 'resizable',
       position: {x: 250, y: 150},
-      data: {label: 'Check', resize},
+      data: {label: 'Check', resize, rotate, angle: Math.PI / 12},
       ...sides,
-      class: 'box',
       width: 110,
       height: 40,
     },
@@ -62,9 +65,8 @@
       id: 'emit',
       type: 'resizable',
       position: {x: 470, y: 70},
-      data: {label: 'Emit', resize},
+      data: {label: 'Emit', resize, rotate},
       ...sides,
-      class: 'box',
       width: 110,
       height: 40,
     },
@@ -72,9 +74,8 @@
       id: 'report',
       type: 'resizable',
       position: {x: 90, y: 230},
-      data: {label: 'Report', resize},
+      data: {label: 'Report', resize, rotate},
       ...sides,
-      class: 'box',
       width: 110,
       height: 40,
     },
@@ -102,12 +103,3 @@
     gaps={[...snap.gaps, ...resize.gaps]}
   />
 </SvelteFlow>
-
-<style>
-  :global(.svelte-flow__node.box) {
-    background: var(--xy-node-background-color-default);
-    border: 1px solid var(--xy-node-border-default);
-    border-radius: 3px;
-    font-size: 12px;
-  }
-</style>
