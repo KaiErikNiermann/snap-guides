@@ -10,7 +10,7 @@
 -->
 <script lang="ts">
   import { useSvelteFlowStore, ViewportPortal } from "@xyflow/svelte";
-  import { crossPath, gapKey, gapPath, GUIDE_MARKS, guideDash, guideEnds, guideKey, type GapGuide, type Guide } from "../core/index.js";
+  import { guideMarks, type GapGuide, type Guide } from "../core/index.js";
 
   interface Props {
     guides: readonly Guide[];
@@ -24,17 +24,12 @@
 
 <ViewportPortal target="front">
   <svg class="snap-guides" aria-hidden="true">
-    {#each guides as guide (guideKey(guide))}
-      {@const line = guideEnds(guide)}
-      {#if line}
-        <line x1={line[0].x} y1={line[0].y} x2={line[1].x} y2={line[1].y} stroke-dasharray={guideDash(guide, zoom)} />
+    {#each guideMarks(guides, gaps, zoom) as mark (mark.key)}
+      {#if mark.kind === "line"}
+        <line x1={mark.from.x} y1={mark.from.y} x2={mark.to.x} y2={mark.to.y} stroke-dasharray={mark.dash?.join(" ")} />
+      {:else}
+        <path d={mark.d} />
       {/if}
-      {#each guide.points as p (`${String(p.x)},${String(p.y)}`)}
-        <path d={crossPath(p, GUIDE_MARKS.cross / zoom)} />
-      {/each}
-    {/each}
-    {#each gaps as gap (gapKey(gap))}
-      <path d={gapPath(gap, GUIDE_MARKS.tick / zoom)} />
     {/each}
   </svg>
 </ViewportPortal>

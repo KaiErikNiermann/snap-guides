@@ -11,11 +11,7 @@
  */
 import {
   createSnapper,
-  crossPath,
-  gapPath,
-  GUIDE_MARKS,
-  guideDash,
-  guideEnds,
+  guideMarks,
   type Box,
   type GapGuide,
   type Guide,
@@ -48,26 +44,19 @@ const svgElement = (name: string, attributes: Readonly<Record<string, string | u
   return el;
 };
 
-/** The SVG marks for `guides` at zoom 1: a line per guide, a cross per aligned point. */
-const guideMarks = (guides: readonly Guide[]): SVGElement[] =>
-  guides.flatMap((guide) => {
-    const ends = guideEnds(guide);
-    const line = ends
-      ? [
-          svgElement("line", {
-            x1: String(ends[0].x),
-            y1: String(ends[0].y),
-            x2: String(ends[1].x),
-            y2: String(ends[1].y),
-            "stroke-dasharray": guideDash(guide, 1),
-          }),
-        ]
-      : [];
-    return [...line, ...guide.points.map((p) => svgElement("path", { d: crossPath(p, GUIDE_MARKS.cross) }))];
-  });
-
-/** The SVG marks for equal `gaps` at zoom 1: each gap a line with a tick across either end. */
-const gapMarks = (gaps: readonly GapGuide[]): SVGElement[] => gaps.map((gap) => svgElement("path", { d: gapPath(gap, GUIDE_MARKS.tick) }));
+/** The SVG elements for `guides` and `gaps` at zoom 1: a line per guide, a cross per aligned point, a line with end ticks per gap. */
+const svgMarks = (guides: readonly Guide[], gaps: readonly GapGuide[]): SVGElement[] =>
+  guideMarks(guides, gaps, 1).map((mark) =>
+    mark.kind === "line"
+      ? svgElement("line", {
+          x1: String(mark.from.x),
+          y1: String(mark.from.y),
+          x2: String(mark.to.x),
+          y2: String(mark.to.y),
+          "stroke-dasharray": mark.dash?.join(" "),
+        })
+      : svgElement("path", { d: mark.d }),
+  );
 
 export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions = {}): (() => void) => {
   const { boxes: initial = DEFAULT_BOXES, ...snapOptions } = options;
@@ -113,7 +102,7 @@ export const mountPlainDom = (container: HTMLElement, options: PlainDomOptions =
   container.append(overlay);
 
   const showGuides = (guides: readonly Guide[], gaps: readonly GapGuide[] = []): void => {
-    overlay.replaceChildren(...guideMarks(guides), ...gapMarks(gaps));
+    overlay.replaceChildren(...svgMarks(guides, gaps));
   };
 
   const end = (): void => {

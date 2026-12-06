@@ -13,11 +13,7 @@ import Konva from "konva";
 
 import {
   createSnapper,
-  crossPath,
-  gapPath,
-  GUIDE_MARKS,
-  guideDashArray,
-  guideEnds,
+  guideMarks,
   type Box,
   type GapGuide,
   type Guide,
@@ -43,27 +39,16 @@ const DEFAULT_COLORS: KonvaColors = { fill: "#ffffff", stroke: "#8a8a99", text: 
 /** Zoom limits and the factor of one wheel step. */
 const ZOOM = { min: 0.25, max: 4, step: 1.1 } as const;
 
-/** The Konva marks for `guides` at `zoom`: a line per guide, a cross per aligned point. */
-const guideShapes = (guides: readonly Guide[], zoom: number, color: string): Konva.Shape[] =>
-  guides.flatMap((guide) => {
-    const ends = guideEnds(guide);
-    // One screen pixel wide and dashed in screen pixels whatever the zoom.
-    const style = { stroke: color, strokeWidth: 1, strokeScaleEnabled: false, listening: false };
-    const line = ends
-      ? [
-          new Konva.Line({
-            ...style,
-            points: [ends[0].x, ends[0].y, ends[1].x, ends[1].y],
-            dash: [...(guideDashArray(guide, zoom) ?? [])],
-          }),
-        ]
-      : [];
-    return [...line, ...guide.points.map((p) => new Konva.Path({ ...style, data: crossPath(p, GUIDE_MARKS.cross / zoom) }))];
-  });
-
-/** An equal-gap guide as one Konva path: each gap a line with a tick across either end. */
-const gapShape = (gap: GapGuide, zoom: number, color: string): Konva.Path =>
-  new Konva.Path({ data: gapPath(gap, GUIDE_MARKS.tick / zoom), stroke: color, strokeWidth: 1, strokeScaleEnabled: false, listening: false });
+/** The Konva shapes for `guides` and `gaps` at `zoom`: a line per guide, a cross per aligned point, a line with end ticks per gap. */
+const guideShapes = (guides: readonly Guide[], gaps: readonly GapGuide[], zoom: number, color: string): Konva.Shape[] => {
+  // One screen pixel wide and dashed in screen pixels whatever the zoom.
+  const style = { stroke: color, strokeWidth: 1, strokeScaleEnabled: false, listening: false };
+  return guideMarks(guides, gaps, zoom).map((mark) =>
+    mark.kind === "line"
+      ? new Konva.Line({ ...style, points: [mark.from.x, mark.from.y, mark.to.x, mark.to.y], dash: [...(mark.dash ?? [])] })
+      : new Konva.Path({ ...style, data: mark.d }),
+  );
+};
 
 export const mountKonva = (container: HTMLDivElement, options: KonvaOptions = {}): (() => void) => {
   const { boxes: initial = DEFAULT_BOXES, colors: colorOptions, fontFamily = "sans-serif", ...snapOptions } = options;
@@ -105,7 +90,7 @@ export const mountKonva = (container: HTMLDivElement, options: KonvaOptions = {}
   const showGuides = (guides: readonly Guide[], gaps: readonly GapGuide[] = []): void => {
     const zoom = stage.scaleX();
     overlay.destroyChildren();
-    overlay.add(...guideShapes(guides, zoom, colors.guide), ...gaps.map((gap) => gapShape(gap, zoom, colors.guide)));
+    overlay.add(...guideShapes(guides, gaps, zoom, colors.guide));
   };
 
   const end = (): void => {

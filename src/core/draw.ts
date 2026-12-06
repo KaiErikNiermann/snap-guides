@@ -58,3 +58,35 @@ export const gapPath = (gap: GapGuide, half: number): string =>
       return `M${String(a.x)} ${String(a.y)}L${String(b.x)} ${String(b.y)}${tick(a)}${tick(b)}`;
     })
     .join("");
+
+/**
+ * One mark to draw: a guide's line (`dash` in world units, undefined when
+ * solid) or a path (a cross or a gap with its ticks). `key` is stable within
+ * one frame's list, for keyed rendering.
+ */
+export type GuideMark =
+  | {
+      readonly kind: "line";
+      readonly key: string;
+      readonly from: Vec;
+      readonly to: Vec;
+      readonly dash: readonly number[] | undefined;
+    }
+  | { readonly kind: "path"; readonly key: string; readonly d: string };
+
+/**
+ * Every mark for `guides` and `gaps` at `zoom`, in world units, in drawing
+ * order: each guide's line and the crosses on its points, then the gaps.
+ * Sizes are divided by `zoom` so they come out the same on screen at any zoom.
+ */
+export const guideMarks = (guides: readonly Guide[], gaps: readonly GapGuide[], zoom: number): GuideMark[] => [
+  ...guides.flatMap((guide): GuideMark[] => {
+    const key = guideKey(guide);
+    const ends = guideEnds(guide);
+    return [
+      ...(ends ? [{ kind: "line", key: `${key}:line`, from: ends[0], to: ends[1], dash: guideDashArray(guide, zoom) } as const] : []),
+      ...guide.points.map((p) => ({ kind: "path", key: `${key}:${String(p.x)},${String(p.y)}`, d: crossPath(p, GUIDE_MARKS.cross / zoom) }) as const),
+    ];
+  }),
+  ...gaps.map((gap) => ({ kind: "path", key: gapKey(gap), d: gapPath(gap, GUIDE_MARKS.tick / zoom) }) as const),
+];
