@@ -146,7 +146,7 @@ export const gapSceneArb = (coord: (span: number) => fc.Arbitrary<number> = dyad
 };
 
 /** Angles as editors produce them: none, right angles, 15 degree steps and arbitrary turns either way. */
-export const angleArb: fc.Arbitrary<number> = fc.oneof(
+const angleArb: fc.Arbitrary<number> = fc.oneof(
   { arbitrary: fc.constant(0), weight: 2 },
   { arbitrary: fc.integer({ min: -4, max: 4 }).map((n) => (n * Math.PI) / 2), weight: 1 },
   { arbitrary: fc.integer({ min: -24, max: 24 }).map((n) => (n * Math.PI) / 12), weight: 2 },
