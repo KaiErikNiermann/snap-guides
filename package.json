@@ -1,6 +1,6 @@
 {
   "name": "@appulsauce/snap-guides",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Alignment snapping with guide lines for node editors and canvases: a framework-free core over plain boxes, and adapters for Svelte Flow, React Flow and Vue Flow.",
   "license": "MIT",
   "author": "Kai Erik Niermann",
