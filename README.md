@@ -19,8 +19,7 @@ A [Svelte Flow](https://svelteflow.dev) board with `useNodeSnap`: "Reserve stock
 - Guides run across every box that shares the coordinate, with a cross on each aligned point; a centre guide that edge guides on both sides already explain is left out.
 - Snaps to equal spacing too (`gaps`, on by default): a box repeats the gap between the two boxes nearest to it on one side, or sits midway between its nearest box on each side. Boxes that overlap or nest count as one, and a run of equal gaps is drawn whole.
 - Snaps while resizing (`snapper.resize`, and `useNodeResizeSnap` for each adapter's `NodeResizer`): only the dragged edges move, to other boxes' edges and centres or to equal spacing, and never past the opposite edge.
-
-Not yet: rotated boxes.
+- Rotated boxes (`angle`) snap by their corners as drawn, and `snapAngle` locks the angle of a box being rotated to 15° steps or to another box's angle.
 
 The documentation is at https://kaierikniermann.github.io/snap-guides/, and also as plain text for language models: [llms.txt](https://kaierikniermann.github.io/snap-guides/llms.txt), an index of the pages, and [llms-full.txt](https://kaierikniermann.github.io/snap-guides/llms-full.txt), every page and the API reference in one file.
 
