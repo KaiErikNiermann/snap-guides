@@ -26,6 +26,21 @@ describe("vueFlowBox", () => {
   ])("is null for a node that is %s", (_name, extra) => {
     expect(vueFlowBox(node("a", extra))).toBeNull();
   });
+
+  // Vue Flow measures with offsetWidth, rounding 160.5 x 99.5 to 161 x 100.
+  const rounded = { dimensions: { width: 161, height: 100 } };
+  it.each<[string, Partial<PlacedNode>, number, number]>([
+    ["the node's numbers", { width: 160.5, height: 99.5 }, 160.5, 99.5],
+    ["the node's pixel strings", { width: "160.5px", height: " .5e2px" }, 160.5, 100],
+    ["what the node's functions give", { width: () => 160.5, height: () => "99.5px" }, 160.5, 99.5],
+    ["the style's pixels, which win over the node's own", { width: 300, style: { width: "160.5px", height: "99.5px" } }, 160.5, 99.5],
+    ["what a style function gives", { style: () => ({ width: "160.5px" }), height: 99.5 }, 160.5, 99.5],
+    ["the measured size for a length in another unit", { width: "10rem", style: { height: "50%" } }, 161, 100],
+    ["the measured size when CSS drew it at another size", { width: 150, height: 90 }, 161, 100],
+    ["the measured size with nothing given", {}, 161, 100],
+  ])("is drawn at %s", (_name, extra, width, height) => {
+    expect(vueFlowBox(node("a", { ...rounded, ...extra }))).toMatchObject({ width, height });
+  });
 });
 
 describe("vueFlowLiveBox", () => {

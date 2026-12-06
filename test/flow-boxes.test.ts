@@ -52,6 +52,11 @@ describe("xyflowReferences", () => {
     expect(xyflowReferences(lookup, [], () => true)).toEqual([{ x: 40.25, y: 0, width: 160.5, height: 99.5, id: "a" }]);
   });
 
+  it("keeps the measured size when CSS drew the node wider than rounding explains", () => {
+    const lookup = new Map([["a", lookupNode("a", 0, { width: 100, height: 40, measured: { width: 102, height: 40 } })]]);
+    expect(xyflowReferences(lookup, [], () => true)).toEqual([{ x: 0, y: 0, width: 102, height: 40, id: "a" }]);
+  });
+
   it("keeps measured, visible nodes that are not excluded and that snapTo accepts", () => {
     const lookup = new Map([
       ["a", lookupNode("a", 0)],

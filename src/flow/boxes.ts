@@ -4,7 +4,7 @@
  */
 import type { Box, ResizeHandle } from "../core/index.js";
 
-/** A node's size: the one it was given, else the measured one. */
+/** A node's size: the measured one and the one it was given (see `drawnLength`). */
 export interface SizedNode {
   readonly measured?: { readonly width?: number | undefined; readonly height?: number | undefined } | undefined;
   readonly width?: number | undefined;
@@ -18,14 +18,21 @@ export type AngleOf<Node> = (node: Node) => number | undefined;
 export const turnedBy = (box: Box, angle: number | undefined): Box => (angle === undefined || angle === 0 ? box : { ...box, angle });
 
 /**
- * A node's size as drawn, or `null` before it is measured. A size the node was
- * given wins over the measured one: xyflow measures with `offsetWidth` and
- * `offsetHeight`, which round to whole pixels, so a node 160.5 wide measures
- * 161 and would snap half a pixel off its drawn edge.
+ * One side of a node as drawn: the length the node was given when the measured
+ * one is within half a pixel of it, else the measured one. Editors measure with
+ * `offsetWidth` and `offsetHeight`, which round to whole pixels, so a node
+ * given 160.5 measures 161 and would snap half a pixel off its drawn edge. A
+ * gap wider than rounding means CSS drew the node at another size (a border
+ * outside a content-box width, a `min-width`), and the measured length is the
+ * better guess.
  */
+export const drawnLength = (given: number | undefined, measured: number | undefined): number | undefined =>
+  given !== undefined && Number.isFinite(given) && (measured === undefined || Math.abs(given - measured) <= 0.5) ? given : measured;
+
+/** A node's size as drawn (see `drawnLength`), or `null` before it is measured. */
 export const nodeSize = (node: SizedNode): { width: number; height: number } | null => {
-  const width = node.width ?? node.measured?.width;
-  const height = node.height ?? node.measured?.height;
+  const width = drawnLength(node.width, node.measured?.width);
+  const height = drawnLength(node.height, node.measured?.height);
   return width === undefined || height === undefined ? null : { width, height };
 };
 
