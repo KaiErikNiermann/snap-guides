@@ -5,7 +5,7 @@ export interface Vec {
 }
 
 /**
- * An axis-aligned box: `x`/`y` is its top-left corner. `id` names it in the
+ * A box: `x`/`y` is its top-left corner before rotation. `id` names it in the
  * guides it takes part in, so a caller can highlight the boxes a guide passes
  * through, and keeps a moving box from snapping to itself.
  *
@@ -20,6 +20,13 @@ export interface Box {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  /**
+   * Rotation in radians about the box's centre, clockwise on screen (y points
+   * down), as CSS `rotate()` applies it. A rotated box snaps by its four
+   * rotated corners and its centre; gaps and the union of several moving
+   * boxes use its axis-aligned bounding box. Absent or 0: not rotated.
+   */
+  readonly angle?: number;
   readonly id?: string;
 }
 

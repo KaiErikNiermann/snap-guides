@@ -223,8 +223,8 @@ describe("createSnapper hysteresis", () => {
   });
 });
 
-const finite = (b: { x: number; y: number; width: number; height: number }): boolean =>
-  [b.x, b.y, b.width, b.height].every((v) => Number.isFinite(v));
+const finite = (b: { x: number; y: number; width: number; height: number; angle?: number }): boolean =>
+  [b.x, b.y, b.width, b.height, b.angle ?? 0].every((v) => Number.isFinite(v));
 
 describe("degenerate input", () => {
   const wild = fc.oneof(
@@ -232,7 +232,7 @@ describe("degenerate input", () => {
     fc.constantFrom(0, -0, 1e-12, 1e6, 1e9, 1e12, -1e12, 1e300, Number.MAX_VALUE, Number.MIN_VALUE),
     fc.constantFrom(NaN, Infinity, -Infinity),
   );
-  const wildBox = fc.record({ x: wild, y: wild, width: wild, height: wild });
+  const wildBox = fc.record({ x: wild, y: wild, width: wild, height: wild, angle: wild }, { requiredKeys: ["x", "y", "width", "height"] });
   const wildOptions: fc.Arbitrary<SnapOptions> = fc.record(
     {
       threshold: fc.constantFrom(-5, 0, 1e-9, 8, 1e9, NaN, Infinity),

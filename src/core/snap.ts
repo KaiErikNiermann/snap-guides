@@ -40,7 +40,10 @@ const GAP_ROUNDS = 4;
 /** Rounds away float noise at 1e-6 world units (kept for callers; the core compares in screen pixels). */
 export const roundCoordinate = (value: number): number => Math.round(value * 1e6) / 1e6;
 
-const isFiniteBox = (b: Box): boolean => [b.x, b.y, b.width, b.height].every((v) => Number.isFinite(v));
+const isFiniteBox = (b: Box): boolean => [b.x, b.y, b.width, b.height, b.angle ?? 0].every((v) => Number.isFinite(v));
+
+/** Whether a box is drawn rotated: it has an angle other than 0. */
+const isRotated = (b: Box): boolean => b.angle !== undefined && b.angle !== 0;
 
 /** The same rectangle with non-negative sizes: a negative width spans `x + width` to `x`. */
 const normalize = (b: Box): Box =>
@@ -48,22 +51,51 @@ const normalize = (b: Box): Box =>
     ? b
     : { ...b, x: Math.min(b.x, b.x + b.width), y: Math.min(b.y, b.y + b.height), width: Math.abs(b.width), height: Math.abs(b.height) };
 
-/** The four corners (edge role) and, with `centers`, the centre of a box. */
+/**
+ * The four corners (edge role) and, with `centers`, the centre of a box: of a
+ * rotated box, its corners as drawn, turned by `angle` about the centre.
+ */
 export const boxPoints = (box: Box, centers = true): SnapPoint[] => {
   const { x, y, width, height, id } = normalize(box);
   const named = id === undefined ? {} : { id };
-  const corners: SnapPoint[] = [
-    { x, y, role: "edge", ...named },
-    { x: x + width, y, role: "edge", ...named },
-    { x, y: y + height, role: "edge", ...named },
-    { x: x + width, y: y + height, role: "edge", ...named },
-  ];
-  return centers ? [...corners, { x: x + width / 2, y: y + height / 2, role: "center", ...named }] : corners;
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  // A point at (dx, dy) from the centre turned clockwise on screen (y down):
+  // $(c_x + d_x\cos\theta - d_y\sin\theta,\ c_y + d_x\sin\theta + d_y\cos\theta)$.
+  const cos = Math.cos(box.angle ?? 0);
+  const sin = Math.sin(box.angle ?? 0);
+  const corner = (px: number, py: number): SnapPoint =>
+    isRotated(box)
+      ? { x: cx + (px - cx) * cos - (py - cy) * sin, y: cy + (px - cx) * sin + (py - cy) * cos, role: "edge", ...named }
+      : { x: px, y: py, role: "edge", ...named };
+  const corners: SnapPoint[] = [corner(x, y), corner(x + width, y), corner(x, y + height), corner(x + width, y + height)];
+  return centers ? [...corners, { x: cx, y: cy, role: "center", ...named }] : corners;
 };
 
-/** The smallest box holding all of `boxes`, which move together (negative sizes are normalised). */
+/**
+ * The axis-aligned box around a box as drawn, with non-negative sizes and no
+ * angle: of a rotated box, the half extents are
+ * $h_x = |\tfrac{w}{2}\cos\theta| + |\tfrac{h}{2}\sin\theta|$ and
+ * $h_y = |\tfrac{w}{2}\sin\theta| + |\tfrac{h}{2}\cos\theta|$ about the same centre.
+ */
+export const boundingBox = (box: Box): Box => {
+  const { x, y, width, height, id } = normalize(box);
+  const b: Box = id === undefined ? { x, y, width, height } : { x, y, width, height, id };
+  if (!isRotated(box)) return b;
+  const angle = box.angle ?? 0;
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+  const hx = Math.abs((b.width / 2) * Math.cos(angle)) + Math.abs((b.height / 2) * Math.sin(angle));
+  const hy = Math.abs((b.width / 2) * Math.sin(angle)) + Math.abs((b.height / 2) * Math.cos(angle));
+  return { ...b, x: cx - hx, y: cy - hy, width: 2 * hx, height: 2 * hy };
+};
+
+/**
+ * The smallest axis-aligned box holding all of `boxes`, which move together
+ * (negative sizes are normalised, rotated boxes taken by their bounding box).
+ */
 export const unionBox = (boxes: readonly Box[]): Box => {
-  const [first, ...rest] = boxes.map((b) => normalize(b));
+  const [first, ...rest] = boxes.map((b) => boundingBox(b));
   if (!first) throw new RangeError("snap-guides: no moving boxes");
   let minX = first.x;
   let minY = first.y;
@@ -237,9 +269,9 @@ export interface Snapper {
    * stay the same on screen at any zoom. Call it on every move of one gesture,
    * with the unsnapped position; the snapper remembers what it held.
    *
-   * Throws a RangeError for an empty or non-finite `moving`, or a `zoom` that
-   * is not a positive finite number. References that are not finite, or that
-   * share an `id` with a moving box, are ignored.
+   * Throws a RangeError for an empty or non-finite `moving` (an `angle`
+   * included), or a `zoom` that is not a positive finite number. References
+   * that are not finite, or that share an `id` with a moving box, are ignored.
    */
   snap: (moving: Box | readonly Box[], references: readonly Box[], zoom?: number) => SnapResult;
   /**
@@ -247,6 +279,7 @@ export interface Snapper {
    * `references`: only those edges move, by alignment with the references'
    * points and by the gap rules, and never past the opposite edge. Call it on
    * every move of one resize gesture with the unsnapped box, as with `snap`.
+   * A rotated `box` comes back as it was, with no guides.
    *
    * Throws a RangeError for a non-finite `box`, a `zoom` that is not a
    * positive finite number, or a `handle` that names no edge or names one
@@ -347,7 +380,9 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
     // Keep the held target while it is within the release distance and still
     // there, unless a fresh one is nearer by a clear margin.
     const previous = held[axis];
-    const from = previous ? points[previous.index] : undefined;
+    // A gap target's index is into the points it was made from (a rotated
+    // box's bounding box), not into `points`.
+    const from = previous?.gap ? gaps.find((c) => c.index === previous.index)?.from : previous && points[previous.index];
     const stillThere =
       previous &&
       keep(previous.at) &&
@@ -367,35 +402,44 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
     return null;
   };
 
-  /** The finite references other than the moving boxes, normalised, and their points. */
+  /**
+   * The finite references other than the moving boxes: their bounding boxes
+   * (for the gap rules) and their snap points.
+   */
   const scene = (moving: readonly Box[], references: readonly Box[]): { others: Box[]; targets: SnapPoint[] } => {
     const movingIds = new Set(moving.map((b) => b.id).filter((id) => id !== undefined));
-    const others = references.filter((r) => isFiniteBox(r) && (r.id === undefined || !movingIds.has(r.id))).map((r) => normalize(r));
-    return { others, targets: others.flatMap((r) => boxPoints(r, opts.centers)) };
+    const kept = references.filter((r) => isFiniteBox(r) && (r.id === undefined || !movingIds.has(r.id)));
+    return { others: kept.map((r) => boundingBox(r)), targets: kept.flatMap((r) => boxPoints(r, opts.centers)) };
   };
 
   return {
     snap: (moving, references, zoom = 1) => {
       checkZoom(zoom);
       const movingBoxes = isBox(moving) ? [moving] : moving;
-      if (movingBoxes.some((b) => !isFiniteBox(b))) throw new RangeError("snap-guides: a moving box has a non-finite coordinate or size");
-      const box = unionBox(movingBoxes);
+      if (movingBoxes.some((b) => !isFiniteBox(b))) throw new RangeError("snap-guides: a moving box has a non-finite coordinate, size or angle");
+      // One box snaps by its own points, rotated or not; several move as the
+      // box around them all.
+      const [single] = movingBoxes;
+      const shape = single && movingBoxes.length === 1 ? single : unionBox(movingBoxes);
+      const box = boundingBox(shape);
       const { others, targets } = scene(movingBoxes, references);
-      const points = boxPoints(box, opts.centers);
+      const points = boxPoints(shape, opts.centers);
+      // Gaps are measured from the bounding box, so its corners carry them.
+      const bounds = boxPoints(box, false);
       const tolerance = EPSILON / zoom;
       const before = held;
       const offset = settle(opts.gaps, (withGaps, by) => {
         held = before;
         const at = translate(box, by);
         const blocks = withGaps ? blocksAround(at, others, tolerance) : [];
-        const gapsOn = (axis: Axis): Candidate[] => gapTargets(at, blocks, axis, tolerance).flatMap((t) => gapCandidate(points, t, EDGE_POINTS[axis][t.edge][0]));
+        const gapsOn = (axis: Axis): Candidate[] => gapTargets(at, blocks, axis, tolerance).flatMap((t) => gapCandidate(bounds, t, EDGE_POINTS[axis][t.edge][0]));
         return {
           x: offsetOn("x", points, targets, gapsOn("x"), zoom) ?? 0,
           y: offsetOn("y", points, targets, gapsOn("y"), zoom) ?? 0,
         };
       });
       const moved = translate(box, offset);
-      const movedPoints = boxPoints(moved, opts.centers);
+      const movedPoints = boxPoints(translate(shape, offset), opts.centers);
       return {
         offset,
         guides: buildGuides(() => movedPoints, targets, opts.clusterBreak / zoom, sameRole, tolerance),
@@ -404,7 +448,14 @@ export const createSnapper = (options: SnapOptions = {}): Snapper => {
     },
     resize: (input, handle, references, zoom = 1) => {
       checkZoom(zoom);
-      if (!isFiniteBox(input)) throw new RangeError("snap-guides: the resized box has a non-finite coordinate or size");
+      if (!isFiniteBox(input)) throw new RangeError("snap-guides: the resized box has a non-finite coordinate, size or angle");
+      // As in Excalidraw (snapping.ts, which skips a single rotated element's
+      // resize), a rotated box's edges are not snapped: dragging one moves
+      // two rotated corners along a slant no guide here can follow.
+      if (isRotated(input)) {
+        handleEdges(handle);
+        return { box: normalize(input), offset: { x: 0, y: 0 }, guides: [], gaps: [] };
+      }
       const edges = handleEdges(handle);
       const box = normalize(input);
       const { others, targets } = scene([box], references);

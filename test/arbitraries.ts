@@ -145,6 +145,29 @@ export const gapSceneArb = (coord: (span: number) => fc.Arbitrary<number> = dyad
     });
 };
 
+/** Angles as editors produce them: none, right angles, 15 degree steps and arbitrary turns either way. */
+export const angleArb: fc.Arbitrary<number> = fc.oneof(
+  { arbitrary: fc.constant(0), weight: 2 },
+  { arbitrary: fc.integer({ min: -4, max: 4 }).map((n) => (n * Math.PI) / 2), weight: 1 },
+  { arbitrary: fc.integer({ min: -24, max: 24 }).map((n) => (n * Math.PI) / 12), weight: 2 },
+  { arbitrary: fc.double({ min: -2 * Math.PI, max: 2 * Math.PI, noNaN: true }), weight: 3 },
+);
+
+/** `box` turned by `angle` (an angle of 0 left off, so unrotated boxes stay as callers write them). */
+const turned = (box: Box, angle: number): Box => (angle === 0 ? box : { ...box, angle });
+
+/** A scene whose moving box and references may be rotated. */
+export const rotatedSceneArb = (coord: (span: number) => fc.Arbitrary<number> = coordinate): fc.Arbitrary<Scene> =>
+  sceneArb(coord).chain((scene) =>
+    fc
+      .record({ moving: angleArb, references: fc.array(angleArb, { minLength: scene.references.length, maxLength: scene.references.length }) })
+      .map((angles) => ({
+        ...scene,
+        moving: turned(scene.moving, angles.moving),
+        references: scene.references.map((r, i) => turned(r, angles.references[i] ?? 0)),
+      })),
+  );
+
 /** A box with no id, for moving sets and unions. */
 export const plainBox = boxArb(coordinate, fc.constant(undefined));
 
