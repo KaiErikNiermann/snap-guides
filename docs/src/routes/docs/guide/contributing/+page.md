@@ -5,7 +5,7 @@ description: Building, testing and documenting the library.
 
 # Contributing
 
-The repository holds the library (`src/core`, `src/xyflow-svelte`), the framework-free example (`examples/plain-dom`), its fuzz harness (`fuzz/plain-dom`) and this site (`docs`). Every task has a [just](https://just.systems) recipe; `just` lists them.
+The repository holds the library (`src/core`, `src/xyflow-svelte`), the framework-free example (`examples/plain-dom`), the fuzz harnesses (`fuzz/plain-dom`, `fuzz/svelte-flow`) and this site (`docs`). Every task has a [just](https://just.systems) recipe; `just` lists them.
 
 ```sh
 just install   # dependencies, and the docs' semgrep venv (needs Poetry)
@@ -21,9 +21,11 @@ SNAP_PROPERTY_RUNS=20000 just test             # a longer run (default 200)
 SNAP_PROPERTY_SEED=1234 just test properties   # replay one seed
 ```
 
-## Fuzzing the example
+## Fuzzing
 
 `just fuzz-dom` serves the plain DOM example and runs [Bombadil](https://github.com/antithesishq/bombadil) against it: random drags, held and released, with and without Alt, and keyboard nudges, checked after every step against properties in `fuzz/plain-dom/spec.ts` (guides only while dragging, every guide touches the dragged box and another, boxes stay reachable, the page does not scroll). By default the boxes have 1 pixel borders and fractional sizes and positions, where a misalignment is most likely to show; pass a duration and a query to change that, for example `just fuzz-dom 10m "sizing=content&border=3"` to give the page `content-box` CSS, which the example must override.
+
+`just fuzz-flow` does the same for a Svelte Flow board run through the `xyflow-svelte` adapter, with some nodes turned from the start and fractional sizes and positions: node drags, resizes by every handle and turns by a rotate knob (with Shift and Alt), held or released, checked against `fuzz/svelte-flow/spec.ts`. Guides must pass through a drawn point (rotated corners included) of the moving node and of another node, each card must be drawn where its node's box and angle say, turned nodes show no resizer, and every turn must stay within the snap's reach and land on the step or the reference angles it names. Pass a duration to change the default of five minutes, for example `just fuzz-flow 20m`.
 
 ## Docs
 
