@@ -57,6 +57,28 @@ describe("snapAngle", () => {
     expect(snapAngle(1 * DEG, { step: 0, references: [{ angle: NaN }, { angle: Infinity, id: "x" }] }).target).toEqual({ kind: "none" });
   });
 
+  it("keeps a held target past the threshold, up to release times it, while nothing else is in reach", () => {
+    const held = snapAngle(31 * DEG);
+    expect(held.target).toEqual({ kind: "step", index: 2 });
+    // 32.5 degrees is past the 2 degree threshold but within 1.5 times it.
+    expect(snapAngle(32.5 * DEG, { held })).toEqual(held);
+    expect(snapAngle(33.5 * DEG, { held }).target).toEqual({ kind: "none" });
+    expect(snapAngle(32.5 * DEG, { held, release: 1 }).target).toEqual({ kind: "none" });
+  });
+
+  it("lets a held target go for a target within the threshold, or once it is gone", () => {
+    const references = [{ angle: 20 * DEG, id: "a" }];
+    const held = snapAngle(20 * DEG, { references, step: 0, threshold: 5 * DEG });
+    // 26 degrees: the held 20 is 6 away (within 7.5), but the step at 30 is 4 away, within the threshold.
+    expect(snapAngle(26 * DEG, { references, threshold: 5 * DEG, held }).target).toEqual({ kind: "step", index: 2 });
+    expect(snapAngle(26 * DEG, { references, step: 0, threshold: 5 * DEG, held }).target).toEqual({ kind: "references", ids: ["a"] });
+    // The reference turned away: nothing offers 20 degrees any more.
+    expect(snapAngle(26 * DEG, { references: [{ angle: 40 * DEG, id: "a" }], step: 0, threshold: 5 * DEG, held }).target).toEqual({ kind: "none" });
+    // A different step: 30 degrees is no longer a whole number of 45 degree steps.
+    const step = snapAngle(31 * DEG);
+    expect(snapAngle(32.5 * DEG, { step: Math.PI / 4, held: step }).target).toEqual({ kind: "none" });
+  });
+
   it("throws a RangeError for values that cannot be meant", () => {
     const bad: [number, AngleOptions][] = [
       [NaN, {}],
@@ -68,6 +90,9 @@ describe("snapAngle", () => {
       [0, { step: NaN }],
       [0, { lock: true, step: 0 }],
       [0, { lock: true, step: Infinity }],
+      [0, { release: 0.5 }],
+      [0, { release: NaN }],
+      [0, { release: Infinity }],
     ];
     for (const [angle, options] of bad) expect(() => snapAngle(angle, options)).toThrow(RangeError);
   });
@@ -133,6 +158,20 @@ describe("snapAngle laws", () => {
             break;
           }
         }
+      }),
+    );
+  });
+
+  it("with a held result, still names a target whose angle the result is, within release times the threshold", () => {
+    check(
+      fc.property(angleArb, angleArb, optionsArb, fc.constantFrom(1, 1.5, 3), (first, angle, options, release) => {
+        const held = snapAngle(first, { ...options, release });
+        const result = snapAngle(angle, { ...options, release, held });
+        const threshold = options.threshold ?? 2 * DEG;
+        const bound = options.lock === true ? (options.step ?? Math.PI / 12) / 2 : threshold * release;
+        expect(Math.abs(result.angle - angle)).toBeLessThanOrEqual(bound + slack(angle) + slack(first));
+        // Without a held target in play the result is what it is without one.
+        if (result.target.kind === "none" || Math.abs(result.angle - angle) <= threshold) expect(result).toEqual(snapAngle(angle, options));
       }),
     );
   });

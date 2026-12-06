@@ -212,6 +212,18 @@ describe("rotate gesture", () => {
     expect(targets.at(-1)).toEqual({ kind: "none" });
   });
 
+  it("holds a step past the threshold within the gesture, and forgets it at the end", () => {
+    const rotate = createRotateGesture({}, ignore);
+    expect(rotate.move(event(), 31 * DEG, () => [])).toBeCloseTo(30 * DEG, 12);
+    expect(rotate.move(event(), 32.5 * DEG, () => [])).toBeCloseTo(30 * DEG, 12);
+    rotate.end();
+    expect(rotate.move(event(), 32.5 * DEG, () => [])).toBe(32.5 * DEG);
+    const once = createRotateGesture({ release: 1 }, ignore);
+    once.move(event(), 31 * DEG, () => []);
+    expect(once.move(event(), 32.5 * DEG, () => [])).toBe(32.5 * DEG);
+    expect(() => createRotateGesture({ release: 0.5 }, ignore)).toThrow(RangeError);
+  });
+
   it("takes its own suspend and lock, and checks step and threshold where they are given", () => {
     const rotate = createRotateGesture({ step: Math.PI / 4, lock: () => true, suspend: () => false }, ignore);
     expect(rotate.move(event(), 30 * DEG, () => [])).toBeCloseTo(45 * DEG, 12);

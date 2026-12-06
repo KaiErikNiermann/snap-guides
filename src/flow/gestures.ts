@@ -5,7 +5,7 @@
  * writes back what the gesture says to write. Guides go out through
  * `onGuides`, so each adapter can keep them in its own reactive state.
  */
-import { createSnapper, snapAngle, type AngleOptions, type AngleTarget, type Box, type GapGuide, type Guide, type SnapOptions, type Vec } from "../core/index.js";
+import { createSnapper, snapAngle, type AngleOptions, type AngleResult, type AngleTarget, type Box, type GapGuide, type Guide, type SnapOptions, type Vec } from "../core/index.js";
 import type { AngleOf, ResizeTarget } from "./boxes.js";
 
 /** The pointer event of a gesture, as far as the default `suspend` reads it. */
@@ -154,7 +154,7 @@ export interface RotateEvent extends ModifierEvent {
 }
 
 /** The options of a rotate gesture: `snapAngle`'s step and threshold, and when to suspend it or lock it to steps. */
-export interface RotateOptions<Event extends RotateEvent = RotateEvent> extends Pick<AngleOptions, "step" | "threshold"> {
+export interface RotateOptions<Event extends RotateEvent = RotateEvent> extends Pick<AngleOptions, "step" | "threshold" | "release"> {
   /** While this holds for the gesture's pointer event, the angle is not snapped. Default: Alt is held. */
   readonly suspend?: (event: Event) => boolean;
   /** While this holds, the angle locks to the nearest step whatever the threshold. Default: Shift is held. */
@@ -190,19 +190,28 @@ export const createRotateGesture = <Event extends RotateEvent = RotateEvent>(
   const suspend = options.suspend ?? ((event: Event) => event.altKey);
   const lock = options.lock ?? ((event: Event) => event.shiftKey);
   // The step and threshold are checked now, where they are given, not at the first move.
-  const angleOptions = { ...(options.step !== undefined && { step: options.step }), ...(options.threshold !== undefined && { threshold: options.threshold }) };
+  const angleOptions = {
+    ...(options.step !== undefined && { step: options.step }),
+    ...(options.threshold !== undefined && { threshold: options.threshold }),
+    ...(options.release !== undefined && { release: options.release }),
+  };
   snapAngle(0, angleOptions);
+  // What the last move snapped to, kept past the threshold up to `release` times it.
+  let held: AngleResult | undefined;
   return {
     move: (event, angle, references) => {
       if (suspend(event)) {
+        held = undefined;
         onTarget(NO_TARGET);
         return angle;
       }
-      const result = snapAngle(angle, { ...angleOptions, references: references(), lock: lock(event) });
+      const result = snapAngle(angle, { ...angleOptions, references: references(), lock: lock(event), ...(held && { held }) });
+      held = result;
       onTarget(result.target);
       return result.angle;
     },
     end: () => {
+      held = undefined;
       onTarget(NO_TARGET);
     },
   };
