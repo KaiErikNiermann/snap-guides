@@ -163,6 +163,7 @@
   // A rotate figure's snap region: an arc of the knob's path either side of
   // each angle it locks to, so the reader sees where the knob will snap.
   const angleReach = $derived(snapOptions.threshold ?? Math.PI / 90);
+  const angleRelease = $derived(snapOptions.release ?? 1.5);
   const snapArcs = $derived.by(() => {
     if (mode !== 'rotate') return [];
     const step = snapOptions.step ?? Math.PI / 12;
@@ -193,6 +194,8 @@
       key,
       d: `M ${on(a - angleReach)} A ${d} ${d} 0 0 1 ${on(a + angleReach)}`,
       isHeld: held !== undefined && Math.abs(wrapped(held - a)) < 1e-9,
+      // How far the held target reaches before it lets go.
+      release: `M ${on(a - angleReach * angleRelease)} A ${d} ${d} 0 0 1 ${on(a + angleReach * angleRelease)}`,
     }));
   });
 
@@ -408,6 +411,9 @@
         d={arc.d}
         stroke-width={px(10)}
       />
+      {#if arc.isHeld}
+        <path class="release" d={arc.release} />
+      {/if}
     {/each}
     {#if mode === 'rotate'}
       {@const knob = rotateHandle(shown, HANDLE)}

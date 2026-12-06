@@ -151,6 +151,8 @@ export const rotateHandle = (box: Box, reach: number): Vec => {
  */
 export class FigureSnapper {
   #snapper: Snapper;
+  /** What the rotate gesture last snapped to, which `snapAngle` holds past the threshold. */
+  #held: AngleResult | undefined;
 
   constructor(options: SnapOptions) {
     this.#snapper = createSnapper(options);
@@ -159,6 +161,7 @@ export class FigureSnapper {
   /** Forget the held snap: a new gesture starts. */
   reset(): void {
     this.#snapper.reset();
+    this.#held = undefined;
   }
 
   frame(
@@ -171,7 +174,13 @@ export class FigureSnapper {
   ): Frame {
     if (mode === 'none') return {box: raw, result: NOTHING};
     if (mode === 'rotate') {
-      const turn = snapAngle(raw.angle ?? 0, {...angle, references});
+      const held = this.#held;
+      const turn = snapAngle(raw.angle ?? 0, {
+        ...angle,
+        references,
+        ...(held && {held}),
+      });
+      this.#held = turn;
       return {box: {...raw, angle: turn.angle}, result: NOTHING, turn};
     }
     if (mode === 'resize' && handle) {
