@@ -118,11 +118,12 @@ rules:
       PC-3/PC-4: an `!` modifier means the consumer is fighting a specificity race the
       component did not anticipate. Extend the component's variant enumeration so
       "override" becomes "select".
-    # The lookahead skips `!x ||`, `!x && ...` and `!x)`: boolean negation in script code.
+    # The lookahead skips `!x ||`, `!x && ...`, `!x)` and a ternary's `? !x :`: boolean
+    # negation in script code.
     paths:
       include: ["*.svelte", "*.html", "*.vue", "*.tsx", "*.jsx", "*.astro", "*.ts"]
     pattern-regex: >-
-      (?<=["'\s])(![a-z][\w-]*(?:-[\w.\[\]/%#]+)?|[a-z][\w-]*-[\w.\[\]/%#]+!)(?=["'`]|\s+(?![|&?=)]))
+      (?<=["'\s])(![a-z][\w-]*(?:-[\w.\[\]/%#]+)?|[a-z][\w-]*-[\w.\[\]/%#]+!)(?=["'`]|\s+(?![|&?=):]))
 
   - id: pc3-classname-conditional-soup
     languages: [typescript]
