@@ -9,6 +9,7 @@
 <script lang="ts">
   import {
     guideMarks,
+    type AngleOptions,
     type Box,
     type ResizeHandle,
     type SnapOptions,
@@ -20,13 +21,18 @@
   import Icon from '../components/Icon.svelte';
   import {
     FigureSnapper,
+    bearing,
+    degrees,
     handleAt,
     handleCursor,
+    isOn,
     linesOn,
     moved,
+    rotateHandle,
     snapPoints,
     split,
     stretched,
+    wrapped,
     type FigureProps,
   } from './figure.ts';
 
@@ -52,9 +58,9 @@
   let values = $state<Record<string, unknown>>(initial());
 
   const scene = $derived(split(boxes));
-  const snapOptions = $derived.by((): SnapOptions => {
+  const snapOptions = $derived.by((): SnapOptions & AngleOptions => {
     const rest = Object.entries(values).filter(([key]) => key !== 'zoom');
-    return Object.fromEntries(rest) as SnapOptions;
+    return Object.fromEntries(rest) as SnapOptions & AngleOptions;
   });
   const zoom = $derived(Number(values['zoom'] ?? 1));
 
@@ -86,7 +92,7 @@
   let handle = $state<ResizeHandle | null>(untrack(() => opening ?? null));
 
   const frame = $derived(
-    snapper.frame(mode, raw, scene.references, scale, handle)
+    snapper.frame(mode, raw, scene.references, scale, handle, snapOptions)
   );
 
   /** The moving box as drawn: where a resize keeps it between gestures. */
@@ -95,8 +101,20 @@
     Math.abs(shown.x - raw.x) +
       Math.abs(shown.y - raw.y) +
       Math.abs(shown.width - raw.width) +
-      Math.abs(shown.height - raw.height)
+      Math.abs(shown.height - raw.height) +
+      Math.abs((shown.angle ?? 0) - (raw.angle ?? 0))
   );
+
+  /** The references whose angle a rotate figure's box took. */
+  const matched = $derived(
+    frame.turn?.target.kind === 'references' ? frame.turn.target.ids : []
+  );
+
+  /** An SVG transform drawing `box` turned by its angle, about its centre. */
+  const turned = (box: Box): string | undefined =>
+    box.angle
+      ? `rotate(${degrees(box.angle)} ${box.x + box.width / 2} ${box.y + box.height / 2})`
+      : undefined;
 
   const marks = $derived(
     guideMarks(
@@ -132,6 +150,9 @@
     readonly start: Vec;
     readonly box: Box;
   } | null>(null);
+
+  /** How far above the box a rotate figure's handle sits, in world units. */
+  const HANDLE = $derived(px(18));
   let hover = $state<string>('grab');
 
   const world = (svg: SVGSVGElement, e: PointerEvent): Vec => {
@@ -146,11 +167,9 @@
     const svg = e.currentTarget as SVGSVGElement;
     const p = world(svg, e);
     const grip = mode === 'resize' ? handleAt(shown, p, px(10)) : null;
-    const isOnBox =
-      p.x >= shown.x &&
-      p.x <= shown.x + shown.width &&
-      p.y >= shown.y &&
-      p.y <= shown.y + shown.height;
+    const knob = rotateHandle(shown, HANDLE);
+    const isOnKnob = Math.hypot(p.x - knob.x, p.y - knob.y) <= px(10);
+    const isOnBox = isOn(shown, p) || (mode === 'rotate' && isOnKnob);
     const canStart = mode === 'resize' ? grip !== null : isOnBox;
     if (!canStart) return;
     // A gesture starts from what is drawn, as an editor's does.
@@ -168,6 +187,12 @@
     if (!drag || drag.pointer !== e.pointerId) {
       const grip = mode === 'resize' ? handleAt(shown, p, px(10)) : null;
       hover = grip ? handleCursor(grip) : 'grab';
+      return;
+    }
+    if (mode === 'rotate') {
+      // The box turns as far as the pointer has turned about its centre.
+      const by = wrapped(bearing(drag.box, p) - bearing(drag.box, drag.start));
+      raw = {...drag.box, angle: (drag.box.angle ?? 0) + by};
       return;
     }
     const d = {x: p.x - drag.start.x, y: p.y - drag.start.y};
@@ -190,10 +215,14 @@
 
   const onkeydown = (e: KeyboardEvent): void => {
     const step = STEPS[e.key];
-    if (!step || mode !== 'move') return;
+    if (!step || (mode !== 'move' && mode !== 'rotate')) return;
     e.preventDefault();
     const by = e.shiftKey ? 10 : 1;
-    raw = moved(raw, {x: step.x * by, y: step.y * by}, lock);
+    // In a rotate figure, left and right turn the box a degree at a time.
+    raw =
+      mode === 'rotate'
+        ? {...raw, angle: (raw.angle ?? 0) + (step.x * by * Math.PI) / 180}
+        : moved(raw, {x: step.x * by, y: step.y * by}, lock);
   };
 
   const reset = (): void => {
@@ -279,6 +308,8 @@
     {#each scene.references as box (box.id)}
       <rect
         class="box"
+        class:matched={matched.includes(box.id)}
+        transform={turned(box)}
         x={box.x}
         y={box.y}
         width={box.width}
@@ -299,6 +330,7 @@
     {#if offset > 1e-9}
       <rect
         class="ghost"
+        transform={turned(raw)}
         x={raw.x}
         y={raw.y}
         width={raw.width}
@@ -307,8 +339,15 @@
         stroke-dasharray="{px(4)} {px(3)}"
       />
     {/if}
+    {#if mode === 'rotate'}
+      {@const knob = rotateHandle(shown, HANDLE)}
+      {@const top = rotateHandle(shown, 0)}
+      <line class="stem" x1={top.x} y1={top.y} x2={knob.x} y2={knob.y} />
+      <circle class="knob" cx={knob.x} cy={knob.y} r={px(5)} />
+    {/if}
     <rect
       class="box moving"
+      transform={turned(shown)}
       x={shown.x}
       y={shown.y}
       width={shown.width}
@@ -447,6 +486,23 @@
   .moving {
     fill: var(--color-accent-soft);
     stroke: var(--color-accent);
+  }
+
+  .matched {
+    stroke: var(--color-guide);
+  }
+
+  .stem {
+    stroke: var(--color-accent);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .knob {
+    fill: var(--color-surface);
+    stroke: var(--color-accent);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
   }
 
   .ghost {

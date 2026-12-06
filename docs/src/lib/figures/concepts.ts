@@ -5,7 +5,13 @@
  * names. Coordinates are world units; the figure is 640 wide at zoom 1.
  */
 import type {Box} from '@appulsauce/snap-guides';
-import {linesOn, type FigureBox, type FigureProps} from './figure.ts';
+import {
+  degrees,
+  linesOn,
+  wrapped,
+  type FigureBox,
+  type FigureProps,
+} from './figure.ts';
 
 const box = (
   id: string,
@@ -261,6 +267,77 @@ const zoom: FigureProps = {
     `The threshold of ${Number(values['threshold'])} screen px is ${(Number(values['threshold']) / scale).toFixed(1)} units of the scene here`,
 };
 
+/** A square of 90 units turned 45 degrees: its corners are 45 * sqrt 2 from its centre. */
+const diamond: FigureBox = {
+  ...box('M', 355, 84, 90, 90, true),
+  angle: Math.PI / 4,
+};
+
+const rotation: FigureProps = {
+  label: 'A rotated box snaps by its corners as drawn',
+  lock: 'x',
+  only: 'y',
+  points: true,
+  options: {gaps: false},
+  boxes: [box('A', 80, 60, 180, 110), diamond],
+  describe: ({frame}) => {
+    const guide = frame.result.guides[0];
+    if (!guide) return "None of M's points is within reach of A's lines";
+    const middle = frame.box.y + frame.box.height / 2;
+    const a = box('A', 80, 60, 180, 110);
+    const theirs = `A's ${lineName(a, 'y', guide.at) ?? 'line'}`;
+    if (Math.abs(guide.at - middle) < 1e-6)
+      return `M's centre lines up with ${theirs}`;
+    return `M's ${guide.at < middle ? 'top' : 'bottom'} corner, as drawn, lines up with ${theirs}`;
+  },
+};
+
+const DEGREE = Math.PI / 180;
+
+/** An angle in degrees for a caption, in (-180, 180]. */
+const deg = (angle: number): string => {
+  const tenths = Math.round(degrees(wrapped(angle)) * 10);
+  return `${units(tenths / 10)}°`;
+};
+
+const angles: FigureProps = {
+  label: "A box being rotated locks to steps or to another box's angle",
+  mode: 'rotate',
+  height: 220,
+  options: {step: Math.PI / 12},
+  boxes: [
+    {...box('A', 80, 70, 120, 80), angle: 20 * DEGREE},
+    {...box('M', 270, 80, 100, 60, true), angle: 21.4 * DEGREE},
+    box('B', 450, 70, 120, 80),
+  ],
+  settings: [
+    {
+      key: 'step',
+      label: 'step',
+      choices: [
+        {label: '15°', value: Math.PI / 12},
+        {label: '45°', value: Math.PI / 4},
+        {label: 'off', value: 0},
+      ],
+    },
+  ],
+  describe: ({frame}) => {
+    const turn = frame.turn;
+    if (!turn) return '';
+    switch (turn.target.kind) {
+      case 'references': {
+        return `M takes the angle of ${turn.target.ids.join(' and ')}, up to quarter turns: ${deg(turn.angle)}`;
+      }
+      case 'step': {
+        return `M locks to ${deg(turn.angle)}, a whole number of steps`;
+      }
+      case 'none': {
+        return `M is at ${deg(turn.angle)}: no step or box angle within 2°`;
+      }
+    }
+  },
+};
+
 /** Every scene, by the section it illustrates. */
 export const scenes = {
   boxes,
@@ -271,5 +348,7 @@ export const scenes = {
   guides,
   gaps,
   resize,
+  rotation,
+  angles,
   zoom,
 };

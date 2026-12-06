@@ -14,7 +14,7 @@ Each section has a figure drawn by the core itself. It opens snapped, with the b
 
 ## Boxes
 
-Everything the core knows is a box: `{x, y, width, height, id?}`, axis-aligned, `x` and `y` its top-left corner. A box is the rectangle that should line up. For a DOM element that is its border box: borders included, outlines and shadows not. With CSS `box-sizing: content-box` and a border, the element is drawn larger than its `width` says, and boxes with different borders then line up by their content while their visible edges stay apart; give such elements `box-sizing: border-box`, or measure them with `getBoundingClientRect()`.
+Everything the core knows is a box: `{x, y, width, height, angle?, id?}`, `x` and `y` its top-left corner before any rotation (see [Rotation](#rotation)). A box is the rectangle that should line up. For a DOM element that is its border box: borders included, outlines and shadows not. With CSS `box-sizing: content-box` and a border, the element is drawn larger than its `width` says, and boxes with different borders then line up by their content while their visible edges stay apart; give such elements `box-sizing: border-box`, or measure them with `getBoundingClientRect()`.
 
 A negative width or height is allowed and spans from `x + width` to `x`, as a selection rectangle dragged up and left does.
 
@@ -75,6 +75,22 @@ Drag any edge or corner of B: only the edges being dragged snap, here to A's lin
 
 <Figure {...scenes.resize} />
 
+## Rotation
+
+A box may carry an `angle` in radians, turned about its centre, clockwise on screen as CSS `rotate()` turns it. A rotated box, moving or reference, offers its four corners where they are drawn, plus its centre: so the tip of a diamond lines up with another box's top, where the corner of its unrotated box would sit well inside. Guides still run across and down the screen. Equal spacing and the box around several moving boxes use each rotated box's bounding box, the smallest upright box around its drawn corners (`boundingBox`). A rotated box is not snapped while it is resized: dragging an edge of it moves two corners along a slant that no upright guide can follow, so `snapper.resize` returns it as it was, as Excalidraw does.
+
+Drag M up and down: its top and bottom corners, not the corners of its unrotated square, line up with A.
+
+<Figure {...scenes.rotation} />
+
+## Snapping an angle
+
+`snapAngle(angle, options)` snaps the angle of a box being rotated. It locks to every multiple of `step` (15° by default, as Excalidraw does with <kbd>Shift</kbd> held; `0` turns steps off) and to the angle of each box in `references`, within `threshold` (2° by default). A box looks the same every quarter turn, so a reference at 20° also offers 110°, 200° and 290°, and an upright one every right angle. The nearest target wins, a reference on a tie with a step, and the result names it: `{kind: "step", index}`, `{kind: "references", ids}` or `{kind: "none"}`, so an editor can highlight the box whose angle it took. `lock: true` snaps to the nearest step whatever the distance, for a held <kbd>Shift</kbd>.
+
+Drag M's handle (or focus the figure and use the left and right arrow keys) to turn it: it takes A's angle, or B's, or a whole number of steps.
+
+<Figure {...scenes.angles} />
+
 ## Zoom
 
 Every distance in the options is in screen pixels, and `snap` takes the zoom as screen pixels per world unit. At zoom 2 the threshold of 8 is 4 world units; at zoom 0.5 it is 16. Coordinates count as equal when they are within a millionth of a screen pixel.
@@ -94,7 +110,9 @@ These hold for any finite boxes and a zoom that is a positive finite number, and
 - Every snapped axis has a guide or a gap, every guide passes through a snapped moving point and a reference point, and there is at most one guide per line.
 - Every gap of a gap guide is the guide's length, measured along its axis.
 - A reference that shares an `id` with a moving box is ignored.
-- References whose coordinates or sizes are not finite are ignored. A moving box that is not finite, a zoom that is not a positive finite number, or an empty list of moving boxes throws a `RangeError`, and so does a resize handle that names no edge or names one other than `"low"` or `"high"`.
+- Rotated boxes keep every law above, with guides through their corners as drawn.
+- `snapAngle` corrects an angle by at most the threshold (half a step with `lock`), is idempotent, and does not depend on the order of the references; the target it names is at the result's angle, up to a step or a quarter turn.
+- References whose coordinates, sizes or angles are not finite are ignored. A moving box that is not finite (its angle included), a zoom that is not a positive finite number, or an empty list of moving boxes throws a `RangeError`, and so does a resize handle that names no edge or names one other than `"low"` or `"high"`.
 
 Limits:
 
