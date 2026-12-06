@@ -27,6 +27,20 @@
     border-color: var(--color-guide);
   }
 
+  /* The editors' resize edges are 1px lines, and their corner handles 5px
+     squares, and the pointer only acts on that much. An empty pseudo-element
+     is part of its control for hit testing, so it widens what the cursor and
+     the drag act on without drawing anything more. */
+  :is(
+    .svelte-flow__resize-control,
+    .react-flow__resize-control,
+    .vue-flow__resize-control
+  )::before {
+    position: absolute;
+    inset: calc(var(--space-1-5) * -1);
+    content: '';
+  }
+
   .flow-knob {
     position: absolute;
     inset-block-start: calc(var(--space-6) * -1);

@@ -45,15 +45,6 @@
   };
 </script>
 
-<NodeResizer
-  isVisible={selected && angle === 0}
-  minWidth={60}
-  minHeight={30}
-  onResizeStart={resize.onresizestart}
-  onResize={resize.onresize}
-  onResizeEnd={resize.onresizeend}
-/>
-<Handle type="target" position={Position.Left} />
 <div
   class="flow-card"
   data-selected={selected}
@@ -71,4 +62,15 @@
     ></button>
   {/if}
 </div>
+<!-- After the card, so the resizer's hit areas are not under it; the
+     connection handles last, so they stay above the resizer. -->
+<NodeResizer
+  isVisible={selected && angle === 0}
+  minWidth={60}
+  minHeight={30}
+  onResizeStart={resize.onresizestart}
+  onResize={resize.onresize}
+  onResizeEnd={resize.onresizeend}
+/>
+<Handle type="target" position={Position.Left} />
 <Handle type="source" position={Position.Right} />

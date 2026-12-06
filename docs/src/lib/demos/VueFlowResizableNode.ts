@@ -59,15 +59,6 @@ export const createResizableNode = (
           const target = rotate.target.value;
           const label = String(props.data['label']);
           return [
-            h(NodeResizer, {
-              isVisible: props.selected && angle === 0,
-              minWidth: 60,
-              minHeight: 30,
-              onResizeStart: resize.onResizeStart,
-              onResize: resize.onResize,
-              onResizeEnd: resize.onResizeEnd,
-            }),
-            h(Handle, {type: 'target', position: Position.Left}),
             h(
               'div',
               {
@@ -91,6 +82,17 @@ export const createResizableNode = (
                   : null,
               ]
             ),
+            // After the card, so the resizer's hit areas are not under it;
+            // the connection handles last, so they stay above the resizer.
+            h(NodeResizer, {
+              isVisible: props.selected && angle === 0,
+              minWidth: 60,
+              minHeight: 30,
+              onResizeStart: resize.onResizeStart,
+              onResize: resize.onResize,
+              onResizeEnd: resize.onResizeEnd,
+            }),
+            h(Handle, {type: 'target', position: Position.Left}),
             h(Handle, {type: 'source', position: Position.Right}),
           ];
         };

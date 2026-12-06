@@ -69,6 +69,17 @@
         "scale-unlimited/declaration-strict-value": null,
         "custom-property-pattern": null
       }
+    },
+    {
+      "files": ["**/demos/*.css"],
+      "rules": {
+        "selector-class-pattern": [
+          "^[a-z][a-z0-9]*(-[a-z0-9]+)*(__[a-z0-9]+(-[a-z0-9]+)*)?$",
+          {
+            "message": "Expected a kebab-case class, or a node editor's own block__element class"
+          }
+        ]
+      }
     }
   ]
 }

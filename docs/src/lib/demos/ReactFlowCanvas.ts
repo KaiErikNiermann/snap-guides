@@ -86,15 +86,6 @@ function ResizableNode({
   return createElement(
     Fragment,
     null,
-    createElement(NodeResizer, {
-      isVisible: selected && angle === 0,
-      minWidth: 60,
-      minHeight: 30,
-      onResizeStart: handlers.onResizeStart,
-      onResize: handlers.onResize,
-      onResizeEnd: handlers.onResizeEnd,
-    }),
-    createElement(Handle, {type: 'target', position: Position.Left}),
     createElement(
       'div',
       {
@@ -113,6 +104,17 @@ function ResizableNode({
           onPointerDown: onKnobDown,
         })
     ),
+    // After the card, so the resizer's hit areas are not under it; the
+    // connection handles last, so they stay above the resizer.
+    createElement(NodeResizer, {
+      isVisible: selected && angle === 0,
+      minWidth: 60,
+      minHeight: 30,
+      onResizeStart: handlers.onResizeStart,
+      onResize: handlers.onResize,
+      onResizeEnd: handlers.onResizeEnd,
+    }),
+    createElement(Handle, {type: 'target', position: Position.Left}),
     createElement(Handle, {type: 'source', position: Position.Right})
   );
 }
