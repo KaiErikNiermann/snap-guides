@@ -98,7 +98,7 @@
     "vue-flow"
   ],
   "devDependencies": {
-    "@antithesishq/bombadil": "0.8.0",
+    "@antithesishq/bombadil": "0.8.1",
     "@eslint/js": "^10.0.1",
     "@sveltejs/package": "^3.0.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
