@@ -4,7 +4,7 @@
  * 200) and `SNAP_PROPERTY_SEED` sets the seed (default 42, so the default
  * suite is deterministic).
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect } from "vitest";
 import { snapBoxes, type Box, type Guide, type SnapOptions, type SnapResult, type Vec } from "../src/core/index.js";
 
@@ -13,11 +13,8 @@ const SEED_ENV = process.env["SNAP_PROPERTY_SEED"];
 const SEED = SEED_ENV === undefined ? 42 : Number(SEED_ENV);
 
 /** Runs a property with the shared run count and seed, printing the seed so a failure can be replayed. */
-export const check = <Ts extends [unknown, ...unknown[]]>(property: fc.IProperty<Ts>, runs = NUM_RUNS): void => {
-  const details = fc.check(property, { numRuns: runs, seed: SEED });
-  if (details.failed) {
-    throw new Error(`seed ${String(SEED)}:\n${fc.defaultReportMessage(details) ?? "failed"}`);
-  }
+export const check = async <Ts extends [unknown, ...unknown[]]>(property: fc.Property<Ts>, runs = NUM_RUNS): Promise<void> => {
+  await fc.assert(property, { numRuns: runs, seed: SEED });
 };
 
 // --- Generators ---

@@ -2,7 +2,7 @@
  * Rotated boxes: worked examples, then the core's laws over scenes whose
  * boxes may be rotated (`rotatedSceneArb`).
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { EPSILON, boundingBox, createSnapper, snapBoxes, snapResize, unionBox, type Box, type Vec } from "../src/core/index.js";
 import { AXES, DEFAULT_THRESHOLD, check, dyadic, expectSameGuides, isFiniteResult, near, rotatedSceneArb, run, shift, summarise } from "./arbitraries.js";
@@ -86,8 +86,8 @@ describe("rotated boxes", () => {
     expect(snapBoxes(pair, references).offset).toEqual(snapBoxes(around, references).offset);
   });
 
-  it("boundingBox holds every drawn corner and drops the angle", () => {
-    check(
+  it("boundingBox holds every drawn corner and drops the angle", async () => {
+    await check(
       fc.property(rotatedSceneArb(), (scene) => {
         const b = boundingBox(scene.moving);
         expect(b.angle).toBeUndefined();
@@ -140,16 +140,16 @@ describe("non-finite angles", () => {
 });
 
 describe("snapBoxes laws with rotated boxes", () => {
-  it("returns finite offsets and guides", () => {
-    check(
+  it("returns finite offsets and guides", async () => {
+    await check(
       fc.property(rotatedSceneArb(), (scene) => {
         expect(isFiniteResult(run(scene))).toBe(true);
       }),
     );
   });
 
-  it("moves each axis by at most threshold / zoom", () => {
-    check(
+  it("moves each axis by at most threshold / zoom", async () => {
+    await check(
       fc.property(rotatedSceneArb(), (scene) => {
         const reach = (scene.options.threshold ?? DEFAULT_THRESHOLD) / scene.zoom + EPSILON / scene.zoom;
         const { offset } = run(scene);
@@ -158,8 +158,8 @@ describe("snapBoxes laws with rotated boxes", () => {
     );
   });
 
-  it("puts every guide through a drawn corner or centre of the moved box and of a reference", () => {
-    check(
+  it("puts every guide through a drawn corner or centre of the moved box and of a reference", async () => {
+    await check(
       fc.property(rotatedSceneArb(), (scene) => {
         const { offset, guides } = run(scene);
         // Rotating costs a few ulps more than the core's 1e-6 px tolerance allows for.
@@ -176,8 +176,8 @@ describe("snapBoxes laws with rotated boxes", () => {
     );
   });
 
-  it("is idempotent: snapping the snapped box again moves it no further", () => {
-    check(
+  it("is idempotent: snapping the snapped box again moves it no further", async () => {
+    await check(
       fc.property(rotatedSceneArb(), (scene) => {
         const first = run(scene);
         const again = run({ ...scene, moving: shift(scene.moving, first.offset) });
@@ -186,11 +186,11 @@ describe("snapBoxes laws with rotated boxes", () => {
     );
   });
 
-  it("does not depend on the order of the references", () => {
+  it("does not depend on the order of the references", async () => {
     const permuted = rotatedSceneArb(dyadic).chain((scene) =>
       fc.shuffledSubarray([...scene.references], { minLength: scene.references.length, maxLength: scene.references.length }).map((perm) => ({ scene, perm })),
     );
-    check(
+    await check(
       fc.property(permuted, ({ scene, perm }) => {
         const base = run(scene);
         const other = run({ ...scene, references: perm });
