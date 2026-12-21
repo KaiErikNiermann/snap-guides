@@ -2,7 +2,7 @@
  * Equal-spacing (gap) snapping: worked examples, then the core's laws over
  * scenes built to reach the gap rules (`gapSceneArb`).
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { EPSILON, createSnapper, snapBoxes, type Box, type GapGuide } from "../src/core/index.js";
 import { blocksAround, gapGuides, gapTargets } from "../src/core/gaps.js";
@@ -193,8 +193,8 @@ const gapKeys = (gaps: readonly GapGuide[]): string[] =>
   gaps.map((g) => `${g.axis}|${g.kind}|${g.ids.toSorted((a, b) => a.localeCompare(b)).join(",")}`).toSorted((a, b) => a.localeCompare(b));
 
 describe("gap snapping laws", () => {
-  it("is idempotent: snapping the snapped box again moves it no further and keeps its gaps", () => {
-    check(
+  it("is idempotent: snapping the snapped box again moves it no further and keeps its gaps", async () => {
+    await check(
       fc.property(gapSceneArb(), (scene) => {
         const first = run(scene);
         const again = run({ ...scene, moving: shift(scene.moving, first.offset) });
@@ -205,8 +205,8 @@ describe("gap snapping laws", () => {
     );
   });
 
-  it("gives the same offset, guides and gaps whatever the order of the references", () => {
-    check(
+  it("gives the same offset, guides and gaps whatever the order of the references", async () => {
+    await check(
       fc.property(
         gapSceneArb().chain((scene) => fc.shuffledSubarray([...scene.references], { minLength: scene.references.length }).map((perm) => ({ scene, perm }))),
         ({ scene, perm }) => {
@@ -220,8 +220,8 @@ describe("gap snapping laws", () => {
     );
   });
 
-  it("moves each axis by at most threshold / zoom", () => {
-    check(
+  it("moves each axis by at most threshold / zoom", async () => {
+    await check(
       fc.property(gapSceneArb(), (scene) => {
         const { offset } = run(scene);
         const limit = (scene.options.threshold ?? 8) / scene.zoom + EPSILON / scene.zoom;
@@ -230,8 +230,8 @@ describe("gap snapping laws", () => {
     );
   });
 
-  it("draws a guide or a gap on every axis it snapped", () => {
-    check(
+  it("draws a guide or a gap on every axis it snapped", async () => {
+    await check(
       fc.property(gapSceneArb(), (scene) => {
         const { offset, guides, gaps } = run(scene);
         for (const axis of AXES) if (offset[axis] !== 0) expect(guides.some((g) => g.axis === axis) || gaps.some((g) => g.axis === axis)).toBe(true);
@@ -239,8 +239,8 @@ describe("gap snapping laws", () => {
     );
   });
 
-  it("draws every gap of a guide at its length, along its axis, low end first", () => {
-    check(
+  it("draws every gap of a guide at its length, along its axis, low end first", async () => {
+    await check(
       fc.property(gapSceneArb(), (scene) => {
         const tol = (4 * EPSILON) / scene.zoom;
         for (const g of run(scene).gaps) {
@@ -255,8 +255,8 @@ describe("gap snapping laws", () => {
     );
   });
 
-  it("names only reference boxes in a gap", () => {
-    check(
+  it("names only reference boxes in a gap", async () => {
+    await check(
       fc.property(gapSceneArb(), (scene) => {
         const ids = new Set(scene.references.map((r) => r.id));
         for (const g of run(scene).gaps) for (const id of g.ids) expect(ids.has(id)).toBe(true);
@@ -264,8 +264,8 @@ describe("gap snapping laws", () => {
     );
   });
 
-  it("draws a run's gaps in order along its axis, none overlapping the next", () => {
-    check(
+  it("draws a run's gaps in order along its axis, none overlapping the next", async () => {
+    await check(
       fc.property(gapSceneArb(), (scene) => {
         const tol = (4 * EPSILON) / scene.zoom;
         for (const g of run(scene).gaps) {
@@ -279,8 +279,8 @@ describe("gap snapping laws", () => {
     );
   });
 
-  it("draws each run of gaps once", () => {
-    check(
+  it("draws each run of gaps once", async () => {
+    await check(
       fc.property(gapSceneArb(), (scene) => {
         const keys = run(scene).gaps.map((g) => `${g.axis}|${JSON.stringify(g.segments)}`);
         expect(new Set(keys).size).toBe(keys.length);
@@ -288,9 +288,9 @@ describe("gap snapping laws", () => {
     );
   });
 
-  it("is unchanged on the gap layer by a box nested in a reference clear of the moving box", () => {
+  it("is unchanged on the gap layer by a box nested in a reference clear of the moving box", async () => {
     const fraction = fc.double({ min: 0.1, max: 0.9, noNaN: true });
-    check(
+    await check(
       fc.property(gapSceneArb(), fc.nat(), fraction, fraction, fraction, fraction, (scene, pick, fx, fy, fw, fh) => {
         const references = scene.references.filter((r) => r.width > 0 && r.height > 0);
         const outer = references[pick % Math.max(references.length, 1)];

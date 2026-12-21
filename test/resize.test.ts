@@ -2,7 +2,7 @@
  * Resize snapping: worked examples, then laws over random scenes with a
  * random handle (`sceneArb`, `gapSceneArb`).
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createSnapper, snapResize, type Box, type ResizeHandle } from "../src/core/index.js";
 import { AXES, check, gapSceneArb, sceneArb, type Scene } from "./arbitraries.js";
@@ -92,8 +92,8 @@ const close = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-12 * Math
 describe("resize snapping laws", () => {
   const scenes = fc.oneof(sceneArb(), gapSceneArb());
 
-  it("moves only the dragged edges, and never past the fixed ones", () => {
-    check(
+  it("moves only the dragged edges, and never past the fixed ones", async () => {
+    await check(
       fc.property(scenes, handleArb, (scene, handle) => {
         const { box: resized, offset } = resizeOf(scene, handle);
         for (const axis of AXES) {
@@ -112,8 +112,8 @@ describe("resize snapping laws", () => {
     );
   });
 
-  it("is idempotent: resizing the snapped box again moves no edge", () => {
-    check(
+  it("is idempotent: resizing the snapped box again moves no edge", async () => {
+    await check(
       fc.property(scenes, handleArb, (scene, handle) => {
         const first = resizeOf(scene, handle);
         const again = resizeOf(scene, handle, first.box);

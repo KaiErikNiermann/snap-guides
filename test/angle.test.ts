@@ -2,7 +2,7 @@
  * Angle snapping (`snapAngle`): worked examples, then its laws over any
  * angle, options and references.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { snapAngle, type AngleOptions } from "../src/core/index.js";
 import { check } from "./arbitraries.js";
@@ -115,8 +115,8 @@ const optionsArb: fc.Arbitrary<AngleOptions> = fc.record(
 const slack = (angle: number): number => 1e-12 * (1 + Math.abs(angle));
 
 describe("snapAngle laws", () => {
-  it("corrects by at most the threshold, or half a step with lock", () => {
-    check(
+  it("corrects by at most the threshold, or half a step with lock", async () => {
+    await check(
       fc.property(angleArb, optionsArb, (angle, options) => {
         const { angle: snapped } = snapAngle(angle, options);
         const bound = options.lock === true ? (options.step ?? Math.PI / 12) / 2 : (options.threshold ?? 2 * DEG);
@@ -125,8 +125,8 @@ describe("snapAngle laws", () => {
     );
   });
 
-  it("is idempotent: snapping the snapped angle again changes nothing", () => {
-    check(
+  it("is idempotent: snapping the snapped angle again changes nothing", async () => {
+    await check(
       fc.property(angleArb, optionsArb, (angle, options) => {
         const first = snapAngle(angle, options);
         expect(snapAngle(first.angle, options)).toEqual(first);
@@ -134,8 +134,8 @@ describe("snapAngle laws", () => {
     );
   });
 
-  it("reports a target whose angle equals the result up to its period", () => {
-    check(
+  it("reports a target whose angle equals the result up to its period", async () => {
+    await check(
       fc.property(angleArb, optionsArb, (angle, options) => {
         const { angle: snapped, target } = snapAngle(angle, options);
         const step = options.step ?? Math.PI / 12;
@@ -162,8 +162,8 @@ describe("snapAngle laws", () => {
     );
   });
 
-  it("with a held result, still names a target whose angle the result is, within release times the threshold", () => {
-    check(
+  it("with a held result, still names a target whose angle the result is, within release times the threshold", async () => {
+    await check(
       fc.property(angleArb, angleArb, optionsArb, fc.constantFrom(1, 1.5, 3), (first, angle, options, release) => {
         const held = snapAngle(first, { ...options, release });
         const result = snapAngle(angle, { ...options, release, held });
@@ -176,13 +176,13 @@ describe("snapAngle laws", () => {
     );
   });
 
-  it("does not depend on the order of the references", () => {
+  it("does not depend on the order of the references", async () => {
     const withPermutation = optionsArb.chain((options) => {
       const references = options.references ?? [];
       const shuffled = fc.shuffledSubarray([...references], { minLength: references.length, maxLength: references.length });
       return shuffled.map((perm) => ({ options, perm }));
     });
-    check(
+    await check(
       fc.property(angleArb, withPermutation, (angle, { options, perm }) => {
         expect(snapAngle(angle, { ...options, references: perm })).toEqual(snapAngle(angle, options));
       }),

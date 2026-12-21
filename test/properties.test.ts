@@ -4,7 +4,7 @@
  * run count (default 200) and `SNAP_PROPERTY_SEED` replays one seed; every
  * failure prints its seed and shrunk counterexample.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { EPSILON, createSnapper, snapBoxes, unionBox, type Box, type SnapOptions } from "../src/core/index.js";
 import { HysteresisModel } from "./hysteresis-model.js";
@@ -44,16 +44,16 @@ const movingSet = fc.array(plainBox, { minLength: 1, maxLength: 4 });
 // --- Properties ---
 
 describe("snapBoxes laws", () => {
-  it("returns finite offsets and guides for finite input and positive finite zoom", () => {
-    check(
+  it("returns finite offsets and guides for finite input and positive finite zoom", async () => {
+    await check(
       fc.property(sceneArb(), (scene) => {
         expect(isFiniteResult(run(scene))).toBe(true);
       }),
     );
   });
 
-  it("moves each axis by at most threshold / zoom", () => {
-    check(
+  it("moves each axis by at most threshold / zoom", async () => {
+    await check(
       fc.property(sceneArb(), (scene) => {
         const reach = (scene.options.threshold ?? DEFAULT_THRESHOLD) / scene.zoom;
         const { offset } = run(scene);
@@ -63,8 +63,8 @@ describe("snapBoxes laws", () => {
     );
   });
 
-  it("explains every guide: it passes through a snapped moving point and a reference point, and its points lie on it", () => {
-    check(
+  it("explains every guide: it passes through a snapped moving point and a reference point, and its points lie on it", async () => {
+    await check(
       fc.property(sceneArb(), (scene) => {
         const { offset, guides } = run(scene);
         const tolerance = onLine(scene.zoom);
@@ -80,8 +80,8 @@ describe("snapBoxes laws", () => {
     );
   });
 
-  it("draws a guide or a gap on every axis it snapped", () => {
-    check(
+  it("draws a guide or a gap on every axis it snapped", async () => {
+    await check(
       fc.property(sceneArb(), (scene) => {
         const { offset, guides, gaps } = run(scene);
         for (const axis of AXES) {
@@ -91,8 +91,8 @@ describe("snapBoxes laws", () => {
     );
   });
 
-  it("sorts guide points along the guide with no repeats", () => {
-    check(
+  it("sorts guide points along the guide with no repeats", async () => {
+    await check(
       fc.property(sceneArb(), (scene) => {
         for (const g of run(scene).guides) {
           const across = g.axis === "x" ? "y" : "x";
@@ -105,8 +105,8 @@ describe("snapBoxes laws", () => {
     );
   });
 
-  it("is unchanged by an integer translation of the whole scene (dyadic coordinates, exact)", () => {
-    check(
+  it("is unchanged by an integer translation of the whole scene (dyadic coordinates, exact)", async () => {
+    await check(
       fc.property(sceneArb(dyadic), fc.integer({ min: -100_000, max: 100_000 }), fc.integer({ min: -100_000, max: 100_000 }), (scene, dx, dy) => {
         const by = { x: dx, y: dy };
         const base = run(scene);
@@ -117,8 +117,8 @@ describe("snapBoxes laws", () => {
     );
   });
 
-  it("scales offsets by s when the world is scaled by a power of two s and the zoom by 1/s", () => {
-    check(
+  it("scales offsets by s when the world is scaled by a power of two s and the zoom by 1/s", async () => {
+    await check(
       fc.property(sceneArb(dyadic), fc.integer({ min: -8, max: 8 }), (scene, k) => {
         const s = 2 ** k;
         const scale = (b: Box): Box => ({ ...b, x: b.x * s, y: b.y * s, width: b.width * s, height: b.height * s });
@@ -130,16 +130,16 @@ describe("snapBoxes laws", () => {
     );
   });
 
-  it("moves several boxes exactly as their union box", () => {
-    check(
+  it("moves several boxes exactly as their union box", async () => {
+    await check(
       fc.property(movingSet, referencesArb(coordinate), optionsArb, (moving, references, options) => {
         expect(snapBoxes(moving, references, options)).toEqual(snapBoxes(unionBox(moving), references, options));
       }),
     );
   });
 
-  it("unionBox holds every corner of boxes with non-negative sizes", () => {
-    check(
+  it("unionBox holds every corner of boxes with non-negative sizes", async () => {
+    await check(
       fc.property(movingSet, (boxes) => {
         const u = unionBox(boxes);
         const points = boxes.flatMap((b) => corners(b, false));
@@ -153,8 +153,8 @@ describe("snapBoxes laws", () => {
     );
   });
 
-  it("returns no offset and no guides with no references", () => {
-    check(
+  it("returns no offset and no guides with no references", async () => {
+    await check(
       fc.property(plainBox, optionsArb, zoomArb, (moving, options, zoom) => {
         expect(snapBoxes(moving, [], { ...options, zoom })).toEqual({ offset: { x: 0, y: 0 }, guides: [], gaps: [] });
       }),
@@ -163,8 +163,8 @@ describe("snapBoxes laws", () => {
 });
 
 describe("createSnapper hysteresis", () => {
-  it("never moves an axis further than max(1, release) * threshold / zoom during a drag", () => {
-    check(
+  it("never moves an axis further than max(1, release) * threshold / zoom during a drag", async () => {
+    await check(
       fc.property(dragArb, (drag) => {
         const snapper = createSnapper(drag.options);
         const reach = (Math.max(1, drag.options.release ?? 1.5) * (drag.options.threshold ?? DEFAULT_THRESHOLD)) / drag.zoom;
@@ -177,8 +177,8 @@ describe("createSnapper hysteresis", () => {
     );
   });
 
-  it("with release 1, no switch advantage and no cluster filter, moves as far as a fresh snap at every step", () => {
-    check(
+  it("with release 1, no switch advantage and no cluster filter, moves as far as a fresh snap at every step", async () => {
+    await check(
       fc.property(dragArb, (drag) => {
         const options = { ...drag.options, release: 1, switchAdvantage: 0, clusterBreak: Infinity };
         const snapper = createSnapper(options);
@@ -193,8 +193,8 @@ describe("createSnapper hysteresis", () => {
     );
   });
 
-  it("matches the reference model of the documented hysteresis while references come and go and the zoom changes", () => {
-    check(
+  it("matches the reference model of the documented hysteresis while references come and go and the zoom changes", async () => {
+    await check(
       fc.property(changingDragArb, ({ drag, scene }) => {
         // The model covers alignment only.
         const options = { ...drag.options, gaps: false };
@@ -209,8 +209,8 @@ describe("createSnapper hysteresis", () => {
     );
   });
 
-  it("forgets everything on reset: the next snap equals a fresh one", () => {
-    check(
+  it("forgets everything on reset: the next snap equals a fresh one", async () => {
+    await check(
       fc.property(dragArb, (drag) => {
         const snapper = createSnapper(drag.options);
         const boxes = positions(drag);
@@ -246,8 +246,8 @@ describe("degenerate input", () => {
   );
   const wildZoom = fc.constantFrom(0, -0, -1, 1e-9, 1, 1e9, NaN, Infinity, -Infinity);
 
-  it("throws a RangeError exactly when the zoom or a moving box is not finite (or the zoom not positive), for any numbers at all", () => {
-    check(
+  it("throws a RangeError exactly when the zoom or a moving box is not finite (or the zoom not positive), for any numbers at all", async () => {
+    await check(
       fc.property(fc.array(wildBox, { minLength: 1, maxLength: 3 }), fc.array(wildBox, { maxLength: 6 }), wildOptions, fc.array(wildZoom, { minLength: 1, maxLength: 4 }), (moving, references, options, zooms) => {
         const snapper = createSnapper(options);
         for (const zoom of zooms) {

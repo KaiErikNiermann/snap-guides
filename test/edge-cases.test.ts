@@ -2,7 +2,7 @@
  * Edge cases found by property-based fuzzing (fast-check) that the core
  * failed before the fixes in the same commit; each is now a law it keeps.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createSnapper, snapBoxes, unionBox, type Box } from "../src/core/index.js";
 import {
@@ -21,8 +21,8 @@ import {
 } from "./arbitraries.js";
 
 describe("laws found by fuzzing", () => {
-  it("idempotence: snapping the snapped box again moves it no further", () => {
-    check(
+  it("idempotence: snapping the snapped box again moves it no further", async () => {
+    await check(
       fc.property(sceneArb(), (scene) => {
         const first = run(scene);
         const again = run({ ...scene, moving: shift(scene.moving, first.offset) });
@@ -39,8 +39,8 @@ describe("laws found by fuzzing", () => {
       .map((perm) => ({ scene, perm })),
   );
 
-  it("reference order does not change the offset", () => {
-    check(
+  it("reference order does not change the offset", async () => {
+    await check(
       fc.property(
         permutedScene,
         ({ scene, perm }) => {
@@ -50,8 +50,8 @@ describe("laws found by fuzzing", () => {
     );
   });
 
-  it("reference order does not change the guides", () => {
-    check(
+  it("reference order does not change the guides", async () => {
+    await check(
       fc.property(
         permutedScene,
         ({ scene, perm }) => {
@@ -62,8 +62,8 @@ describe("laws found by fuzzing", () => {
   });
 
 
-  it("no two guides on one line (same axis and at)", () => {
-    check(
+  it("no two guides on one line (same axis and at)", async () => {
+    await check(
       fc.property(sceneArb(dyadic), (scene) => {
         const lines = run(scene).guides.map((g) => `${g.axis}:${String(g.at)}`);
         expect(new Set(lines).size).toBe(lines.length);
@@ -71,8 +71,8 @@ describe("laws found by fuzzing", () => {
     );
   });
 
-  it("a guide's line is exactly a reference point's coordinate (no 1e-6 rounding)", () => {
-    check(
+  it("a guide's line is exactly a reference point's coordinate (no 1e-6 rounding)", async () => {
+    await check(
       fc.property(sceneArb(), (scene) => {
         const centers = scene.options.centers ?? true;
         const targets = scene.references.flatMap((r) => corners(r, centers));
@@ -81,8 +81,8 @@ describe("laws found by fuzzing", () => {
     );
   });
 
-  it("translation by a non-integer leaves offsets unchanged (to 1e-9)", () => {
-    check(
+  it("translation by a non-integer leaves offsets unchanged (to 1e-9)", async () => {
+    await check(
       fc.property(sceneArb(), fc.double({ min: -1e4, max: 1e4, noNaN: true }), fc.double({ min: -1e4, max: 1e4, noNaN: true }), (scene, dx, dy) => {
         const by = { x: dx, y: dy };
         const base = run(scene).offset;
@@ -94,8 +94,8 @@ describe("laws found by fuzzing", () => {
   });
 
   for (const base of [1e9, 1e12]) {
-    it(`translation to ${String(base)} keeps offsets and guides (dyadic coordinates)`, () => {
-      check(
+    it(`translation to ${String(base)} keeps offsets and guides (dyadic coordinates)`, async () => {
+      await check(
         fc.property(sceneArb(dyadic), (scene) => {
           const by = { x: base, y: base };
           const at0 = run(scene);
@@ -107,9 +107,9 @@ describe("laws found by fuzzing", () => {
     });
   }
 
-  it("a world in units of 1e-6 at zoom 1e6 snaps exactly as the same world in units of 1 at zoom 1", () => {
+  it("a world in units of 1e-6 at zoom 1e6 snaps exactly as the same world in units of 1 at zoom 1", async () => {
     const s = 2 ** -20; // ~1e-6, a power of two so scaling is exact
-    check(
+    await check(
       fc.property(sceneArb(dyadic), (scene) => {
         const scale = (b: Box): Box => ({ ...b, x: b.x * s, y: b.y * s, width: b.width * s, height: b.height * s });
         const base = run(scene);
@@ -120,9 +120,9 @@ describe("laws found by fuzzing", () => {
     );
   });
 
-  it("unionBox holds every corner, negative sizes included", () => {
+  it("unionBox holds every corner, negative sizes included", async () => {
     const signed = fc.record({ x: dyadic(300), y: dyadic(300), width: dyadic(150), height: dyadic(150) });
-    check(
+    await check(
       fc.property(fc.array(signed, { minLength: 1, maxLength: 4 }), (boxes) => {
         const u = unionBox(boxes);
         const [lo, hi] = [Math.min(u.x, u.x + u.width), Math.max(u.x, u.x + u.width)];
@@ -136,8 +136,8 @@ describe("laws found by fuzzing", () => {
 const atDefaults = (coord: typeof dyadic) => sceneArb(coord).map((scene) => ({ ...scene, options: {}, zoom: 1 }));
 
 describe("the same laws at default options", () => {
-  it("idempotence at default options and zoom 1", () => {
-    check(
+  it("idempotence at default options and zoom 1", async () => {
+    await check(
       fc.property(atDefaults(dyadic), (scene) => {
         const first = run(scene);
         const again = run({ ...scene, moving: shift(scene.moving, first.offset) });
@@ -145,8 +145,8 @@ describe("the same laws at default options", () => {
       }),
     );
   });
-  it("no two guides on one line, boxes at least 1 wide and high", () => {
-    check(
+  it("no two guides on one line, boxes at least 1 wide and high", async () => {
+    await check(
       fc.property(sceneArb(dyadic).filter((s) => [s.moving, ...s.references].every((b) => b.width >= 1 && b.height >= 1)), (scene) => {
         const lines = run(scene).guides.map((g) => `${g.axis}:${String(g.at)}`);
         expect(new Set(lines).size).toBe(lines.length);
@@ -156,8 +156,8 @@ describe("the same laws at default options", () => {
 });
 
 describe("hysteresis laws found by fuzzing", () => {
-  it("draws a guide or a gap on every axis it snapped, at every step of a drag", () => {
-    check(
+  it("draws a guide or a gap on every axis it snapped, at every step of a drag", async () => {
+    await check(
       fc.property(dragArb, (drag) => {
         const snapper = createSnapper(drag.options);
         for (const box of positions(drag)) {

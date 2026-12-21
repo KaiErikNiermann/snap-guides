@@ -11,7 +11,7 @@
  * still there: the same step (index times the step is its angle), or a
  * reference that still offers its angle up to quarter turns.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { snapAngle, type AngleOptions, type AngleResult, type AngleTarget } from "../src/core/index.js";
 import { createRotateGesture } from "../src/flow/index.js";
@@ -83,8 +83,8 @@ const turnArb = fc.record({
 });
 
 describe("rotate gesture hold, against the model", () => {
-  it("returns what the model does on every move, with references changing and Alt, Shift and ends between", () => {
-    check(
+  it("returns what the model does on every move, with references changing and Alt, Shift and ends between", async () => {
+    await check(
       fc.property(turnArb, ({ start, options, scenes, moves }) => {
         if (options.step === 0 || options.step === Infinity) moves = moves.map((m) => ({ ...m, shiftKey: false }));
         const targets: AngleTarget[] = [];
@@ -131,8 +131,8 @@ const angleArb = fc.double({ min: -7, max: 7, noNaN: true });
 const nearbyHeldArb = fc.tuple(angleArb, fc.double({ min: -10 * DEG, max: 10 * DEG, noNaN: true }), optionsArb);
 
 describe("snapAngle hold laws", () => {
-  it("moves the angle at most release times the threshold, and names a target the result really is", () => {
-    check(
+  it("moves the angle at most release times the threshold, and names a target the result really is", async () => {
+    await check(
       fc.property(angleArb, optionsArb, heldArb, (angle, options, held) => {
         const result = snapAngle(angle, { ...options, held });
         expect(Math.abs(result.angle - angle)).toBeLessThanOrEqual(options.threshold * options.release + 1e-12 * (1 + Math.abs(angle)));
@@ -154,8 +154,8 @@ describe("snapAngle hold laws", () => {
     );
   });
 
-  it("returns either the fresh snap or the held result, never anything else", () => {
-    check(
+  it("returns either the fresh snap or the held result, never anything else", async () => {
+    await check(
       fc.property(angleArb, optionsArb, heldArb, (angle, options, held) => {
         const result = snapAngle(angle, { ...options, held });
         const fresh = snapAngle(angle, options);
@@ -170,8 +170,8 @@ describe("snapAngle hold laws", () => {
     );
   });
 
-  it("with release 1, holds nothing a fresh snap would not take", () => {
-    check(
+  it("with release 1, holds nothing a fresh snap would not take", async () => {
+    await check(
       fc.property(nearbyHeldArb, ([angle, by, options]) => {
         const held = snapAngle(angle - by, options);
         expect(snapAngle(angle, { ...options, release: 1, held })).toEqual(snapAngle(angle, { ...options, release: 1 }));
@@ -179,8 +179,8 @@ describe("snapAngle hold laws", () => {
     );
   });
 
-  it("is idempotent with its own result held: snapping the snapped angle again changes nothing", () => {
-    check(
+  it("is idempotent with its own result held: snapping the snapped angle again changes nothing", async () => {
+    await check(
       fc.property(nearbyHeldArb, ([angle, by, options]) => {
         const held = snapAngle(angle - by, options);
         const first = snapAngle(angle, { ...options, held });
