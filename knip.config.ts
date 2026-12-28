@@ -4,6 +4,16 @@
  */
 import type { KnipConfig } from "knip";
 
+import manifest from "./package.json" with { type: "json" };
+
+/**
+ * The source of each package export. knip cannot map svelte-package's `dist/src/*.js` back to
+ * `src/*.ts` by itself, so without these the public API reads as unused.
+ */
+const exportSources = Object.values(manifest.exports)
+  .filter((target) => typeof target !== "string")
+  .map((target) => target.default.replace("./dist/src/", "src/").replace(/\.js$/, ".ts"));
+
 /** The script blocks of a Markdown (mdsvex) page: where its imports are. */
 const mdScripts = (text: string): string =>
   [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)].map((m) => m[1] ?? "").join("\n");
@@ -15,7 +25,7 @@ const cssImports = (text: string): string =>
 const config: KnipConfig = {
   workspaces: {
     ".": {
-      entry: ["examples/**/*.ts", "fuzz/**/*.ts"],
+      entry: [...exportSources, "examples/**/*.ts", "fuzz/**/*.ts"],
       project: ["src/**/*.{ts,svelte}", "examples/**/*.ts", "fuzz/**/*.ts", "test/**/*.ts"],
       // Run as binaries through pnpm exec, never imported.
       ignoreDependencies: ["jscpd"],
