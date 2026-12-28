@@ -310,8 +310,8 @@
     {onkeydown}
   >
     {#each reachLines as at (at)}
-      {@const r = px(threshold)}
-      {@const isHeld = heldLines.includes(at)}
+      {const r = $derived(px(threshold))}
+      {const isHeld = $derived(heldLines.includes(at))}
       {#if reach === 'x'}
         <rect
           class="reach"
@@ -330,7 +330,7 @@
         />
       {/if}
       {#if showRelease && isHeld}
-        {@const rr = px(threshold * release)}
+        {const rr = $derived(px(threshold * release))}
         {#if reach === 'x'}
           <rect
             class="release"
@@ -353,8 +353,7 @@
 
     {#each scene.references as box (box.id)}
       <rect
-        class="box"
-        class:matched={matched.includes(box.id)}
+        class={['box', {matched: matched.includes(box.id)}]}
         transform={turned(box)}
         x={box.x}
         y={box.y}
@@ -406,8 +405,7 @@
 
     {#each snapArcs as arc (arc.key)}
       <path
-        class="snap-arc"
-        class:held={arc.isHeld}
+        class={['snap-arc', {held: arc.isHeld}]}
         d={arc.d}
         stroke-width={px(10)}
       />
@@ -416,8 +414,8 @@
       {/if}
     {/each}
     {#if mode === 'rotate'}
-      {@const knob = rotateHandle(shown, HANDLE)}
-      {@const top = rotateHandle(shown, 0)}
+      {const knob = $derived(rotateHandle(shown, HANDLE))}
+      {const top = $derived(rotateHandle(shown, 0))}
       <line class="stem" x1={top.x} y1={top.y} x2={knob.x} y2={knob.y} />
       <circle class="knob" cx={knob.x} cy={knob.y} r={px(5)} />
     {/if}
